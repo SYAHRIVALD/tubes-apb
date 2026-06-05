@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import '../data/database_helper.dart';
-import '../data/models.dart';
+
+import '../data/firebase_auth_service.dart';
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -34,31 +34,21 @@ class _RegisterScreenState extends State<RegisterScreen> {
       return;
     }
 
-    if (password.length < 4) {
-      _showError('Password minimal 4 karakter.');
+    if (password.length < 6) {
+      _showError('Password minimal 6 karakter.');
       return;
     }
 
     setState(() => _isLoading = true);
     try {
-      final db = DatabaseHelper();
-
-      // Cek apakah email sudah terdaftar
-      if (await db.emailExists(email)) {
-        if (mounted) _showError('Email sudah terdaftar. Silakan login.');
-        return;
-      }
-
-      // Insert user baru
-      await db.insertUser(UserModel(
+      await FirebaseAuthService().register(
         name: name,
         email: email,
-        password: password,
         phone: phone,
-      ));
+        password: password,
+      );
 
       if (!mounted) return;
-
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Akun berhasil dibuat! Silakan login.'),
@@ -66,7 +56,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
         ),
       );
       Navigator.pop(context);
-    } catch (e) {
+    } on AuthFailure catch (e) {
+      _showError(e.message);
+    } catch (_) {
       _showError('Gagal mendaftar. Coba lagi.');
     } finally {
       if (mounted) setState(() => _isLoading = false);
@@ -103,15 +95,13 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 const SizedBox(height: 40),
                 _inputField('Nama Lengkap', controller: _nameController),
                 const SizedBox(height: 16),
-                _inputField('Email', controller: _emailController),
+                _inputField('Email', controller: _emailController, keyboardType: TextInputType.emailAddress),
                 const SizedBox(height: 16),
-                _inputField('Nomor Telepon', controller: _phoneController),
+                _inputField('Nomor Telepon', controller: _phoneController, keyboardType: TextInputType.phone),
                 const SizedBox(height: 16),
-                _inputField('Password',
-                    controller: _passwordController, isPassword: true),
+                _inputField('Password', controller: _passwordController, isPassword: true),
                 const SizedBox(height: 16),
-                _inputField('Confirm Password',
-                    controller: _confirmPasswordController, isPassword: true),
+                _inputField('Confirm Password', controller: _confirmPasswordController, isPassword: true),
                 const SizedBox(height: 40),
                 ElevatedButton(
                   onPressed: _isLoading ? null : _register,
@@ -126,13 +116,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       ? const SizedBox(
                           height: 20,
                           width: 20,
-                          child: CircularProgressIndicator(
-                              color: Colors.white, strokeWidth: 2))
-                      : const Text('Sign up',
-                          style: TextStyle(
-                              fontSize: 16,
-                              color: Colors.white,
-                              fontWeight: FontWeight.bold)),
+                          child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                        )
+                      : const Text(
+                          'Sign up',
+                          style: TextStyle(fontSize: 16, color: Colors.white, fontWeight: FontWeight.bold),
+                        ),
                 ),
                 const SizedBox(height: 25),
                 Center(
@@ -140,8 +129,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     onTap: () => Navigator.pop(context),
                     child: const Text(
                       'Already have an account',
-                      style: TextStyle(
-                          fontWeight: FontWeight.w600, color: Colors.black87),
+                      style: TextStyle(fontWeight: FontWeight.w600, color: Colors.black87),
                     ),
                   ),
                 ),
@@ -153,12 +141,16 @@ class _RegisterScreenState extends State<RegisterScreen> {
     );
   }
 
-  Widget _inputField(String hintText,
-      {bool isPassword = false,
-      required TextEditingController controller}) {
+  Widget _inputField(
+    String hintText, {
+    bool isPassword = false,
+    required TextEditingController controller,
+    TextInputType? keyboardType,
+  }) {
     return TextField(
       controller: controller,
       obscureText: isPassword,
+      keyboardType: keyboardType,
       decoration: InputDecoration(
         hintText: hintText,
         hintStyle: const TextStyle(color: Colors.black54),
@@ -166,13 +158,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
         fillColor: Colors.blue.shade50,
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(10),
-          borderSide: BorderSide(
-              color: Colors.blue.shade200, width: 1.5),
+          borderSide: BorderSide(color: Colors.blue.shade200, width: 1.5),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(10),
-          borderSide: BorderSide(
-              color: Colors.blue.shade200, width: 1.5),
+          borderSide: BorderSide(color: Colors.blue.shade200, width: 1.5),
         ),
       ),
     );

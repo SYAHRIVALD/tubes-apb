@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'dashboard_admin.dart';
-import '../data/database_helper.dart';
+import '../data/firestore_database_service.dart';
 import '../data/models.dart';
 
 class BranchManagementPage extends StatefulWidget {
@@ -11,7 +11,7 @@ class BranchManagementPage extends StatefulWidget {
 }
 
 class _BranchManagementPageState extends State<BranchManagementPage> {
-  final DatabaseHelper _db = DatabaseHelper();
+  final FirestoreDatabaseService _db = FirestoreDatabaseService();
   final TextEditingController _searchController = TextEditingController();
   List<BranchModel> branches = [];
   String _searchQuery = '';
@@ -25,14 +25,16 @@ class _BranchManagementPageState extends State<BranchManagementPage> {
 
   Future<void> _loadBranches() async {
     final data = await _db.getAllBranches();
-    if (mounted) setState(() { branches = data; _loading = false; });
+    if (mounted)
+      setState(() {
+        branches = data;
+        _loading = false;
+      });
   }
 
   List<BranchModel> get filteredBranches {
     if (_searchQuery.trim().isEmpty) return branches;
-    return branches
-        .where((b) => b.name.toLowerCase().contains(_searchQuery.toLowerCase()))
-        .toList();
+    return branches.where((b) => b.name.toLowerCase().contains(_searchQuery.toLowerCase())).toList();
   }
 
   Future<void> _openBranchForm({BranchModel? branch}) async {
@@ -93,8 +95,12 @@ class _BranchManagementPageState extends State<BranchManagementPage> {
                         filled: true,
                         fillColor: AppColors.card,
                         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: AppColors.border)),
-                        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: AppColors.primary)),
+                        enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: const BorderSide(color: AppColors.border)),
+                        focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: const BorderSide(color: AppColors.primary)),
                       ),
                     ),
                   ),
@@ -103,7 +109,9 @@ class _BranchManagementPageState extends State<BranchManagementPage> {
                     height: 52,
                     child: FilledButton(
                       onPressed: () => _openBranchForm(),
-                      style: FilledButton.styleFrom(backgroundColor: AppColors.primary, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+                      style: FilledButton.styleFrom(
+                          backgroundColor: AppColors.primary,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
                       child: const Text('+ Tambah'),
                     ),
                   ),
@@ -114,7 +122,8 @@ class _BranchManagementPageState extends State<BranchManagementPage> {
               padding: const EdgeInsets.fromLTRB(18, 12, 18, 0),
               child: Align(
                 alignment: Alignment.centerLeft,
-                child: Text('${filteredBranches.length} Cabang Tersedia', style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.grey)),
+                child: Text('${filteredBranches.length} Cabang Tersedia',
+                    style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.grey)),
               ),
             ),
             const SizedBox(height: 12),
@@ -122,8 +131,9 @@ class _BranchManagementPageState extends State<BranchManagementPage> {
               child: _loading
                   ? const Center(child: CircularProgressIndicator())
                   : filteredBranches.isEmpty
-                      ? const Center(child: Text('Belum ada cabang.\nTap "+ Tambah" untuk menambahkan.',
-                          textAlign: TextAlign.center, style: TextStyle(color: Colors.grey)))
+                      ? const Center(
+                          child: Text('Belum ada cabang.\nTap "+ Tambah" untuk menambahkan.',
+                              textAlign: TextAlign.center, style: TextStyle(color: Colors.grey)))
                       : ListView.builder(
                           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
                           itemCount: filteredBranches.length,
@@ -141,8 +151,10 @@ class _BranchManagementPageState extends State<BranchManagementPage> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Container(
-                                    width: 48, height: 48,
-                                    decoration: BoxDecoration(color: AppColors.primarySoft, borderRadius: BorderRadius.circular(14)),
+                                    width: 48,
+                                    height: 48,
+                                    decoration: BoxDecoration(
+                                        color: AppColors.primarySoft, borderRadius: BorderRadius.circular(14)),
                                     child: const Icon(Icons.store, size: 24, color: AppColors.text),
                                   ),
                                   const SizedBox(width: 12),
@@ -151,7 +163,9 @@ class _BranchManagementPageState extends State<BranchManagementPage> {
                                       crossAxisAlignment: CrossAxisAlignment.start,
                                       children: [
                                         Row(children: [
-                                          Expanded(child: Text(branch.name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15))),
+                                          Expanded(
+                                              child: Text(branch.name,
+                                                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15))),
                                           Container(
                                             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                                             decoration: BoxDecoration(
@@ -160,19 +174,26 @@ class _BranchManagementPageState extends State<BranchManagementPage> {
                                             ),
                                             child: Text(
                                               branch.isOpen ? 'Buka' : 'Tutup',
-                                              style: TextStyle(color: branch.isOpen ? const Color(0xFF277A1E) : const Color(0xFFC0144A), fontSize: 11, fontWeight: FontWeight.w700),
+                                              style: TextStyle(
+                                                  color:
+                                                      branch.isOpen ? const Color(0xFF277A1E) : const Color(0xFFC0144A),
+                                                  fontSize: 11,
+                                                  fontWeight: FontWeight.w700),
                                             ),
                                           ),
                                         ]),
                                         const SizedBox(height: 4),
                                         Text(branch.address, style: const TextStyle(fontSize: 12, color: Colors.grey)),
                                         const SizedBox(height: 2),
-                                        Text('Jam: ${branch.openHours}', style: const TextStyle(fontSize: 11, color: Colors.grey)),
+                                        Text('Jam: ${branch.openHours}',
+                                            style: const TextStyle(fontSize: 11, color: Colors.grey)),
                                         const SizedBox(height: 10),
                                         Row(children: [
-                                          _actionBtn('Edit', const Color(0xFFFFE29C), const Color(0xFF9B6A00), () => _openBranchForm(branch: branch)),
+                                          _actionBtn('Edit', const Color(0xFFFFE29C), const Color(0xFF9B6A00),
+                                              () => _openBranchForm(branch: branch)),
                                           const SizedBox(width: 8),
-                                          _actionBtn('Hapus', const Color(0xFFFFC0C0), const Color(0xFFC62828), () => _deleteBranch(branch)),
+                                          _actionBtn('Hapus', const Color(0xFFFFC0C0), const Color(0xFFC62828),
+                                              () => _deleteBranch(branch)),
                                         ]),
                                       ],
                                     ),
@@ -267,7 +288,10 @@ class _BranchFormPageState extends State<BranchFormPage> {
         child: SingleChildScrollView(
           child: Column(
             children: [
-              CustomHeader(title: isEdit ? 'Edit Cabang' : 'Tambah Cabang', showBack: true, onBack: () => Navigator.pop(context)),
+              CustomHeader(
+                  title: isEdit ? 'Edit Cabang' : 'Tambah Cabang',
+                  showBack: true,
+                  onBack: () => Navigator.pop(context)),
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 20, 16, 24),
                 child: Column(
@@ -280,24 +304,28 @@ class _BranchFormPageState extends State<BranchFormPage> {
                     _textField(addressController, 'Jl. Ir. H. Juanda No. 12, Bandung'),
                     const SizedBox(height: 16),
                     Row(children: [
-                      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Expanded(
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         _label('Latitude'),
                         _textField(latController, '-6.8915', keyboardType: TextInputType.number),
                       ])),
                       const SizedBox(width: 14),
-                      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Expanded(
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         _label('Longitude'),
                         _textField(lngController, '107.6107', keyboardType: TextInputType.number),
                       ])),
                     ]),
                     const SizedBox(height: 16),
                     Row(children: [
-                      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Expanded(
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         _label('Jam Buka'),
                         _textField(openHoursController, '08.00 – 20.00'),
                       ])),
                       const SizedBox(width: 14),
-                      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Expanded(
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         _label('Rating'),
                         _textField(ratingController, '4.5', keyboardType: TextInputType.number),
                       ])),
@@ -310,11 +338,17 @@ class _BranchFormPageState extends State<BranchFormPage> {
                       Expanded(child: _statusBtn('Tutup', !isOpen, () => setState(() => isOpen = false))),
                     ]),
                     const SizedBox(height: 28),
-                    SizedBox(width: double.infinity, height: 52, child: FilledButton(
-                      onPressed: _save,
-                      style: FilledButton.styleFrom(backgroundColor: AppColors.primary, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
-                      child: Text(isEdit ? 'Simpan Perubahan' : 'Tambah Cabang', style: const TextStyle(fontWeight: FontWeight.w700)),
-                    )),
+                    SizedBox(
+                        width: double.infinity,
+                        height: 52,
+                        child: FilledButton(
+                          onPressed: _save,
+                          style: FilledButton.styleFrom(
+                              backgroundColor: AppColors.primary,
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+                          child: Text(isEdit ? 'Simpan Perubahan' : 'Tambah Cabang',
+                              style: const TextStyle(fontWeight: FontWeight.w700)),
+                        )),
                   ],
                 ),
               ),
@@ -330,8 +364,7 @@ class _BranchFormPageState extends State<BranchFormPage> {
         child: Text(text, style: const TextStyle(color: AppColors.text, fontWeight: FontWeight.w600)),
       );
 
-  Widget _textField(TextEditingController controller, String hint,
-      {TextInputType? keyboardType}) {
+  Widget _textField(TextEditingController controller, String hint, {TextInputType? keyboardType}) {
     return TextField(
       controller: controller,
       keyboardType: keyboardType,
@@ -340,8 +373,10 @@ class _BranchFormPageState extends State<BranchFormPage> {
         filled: true,
         fillColor: AppColors.card,
         contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: AppColors.border)),
-        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: AppColors.primary)),
+        enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: AppColors.border)),
+        focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: AppColors.primary)),
       ),
     );
   }
@@ -350,8 +385,18 @@ class _BranchFormPageState extends State<BranchFormPage> {
     return SizedBox(
       height: 52,
       child: selected
-          ? FilledButton(onPressed: onTap, style: FilledButton.styleFrom(backgroundColor: AppColors.primary, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))), child: Text(label, style: const TextStyle(fontWeight: FontWeight.w700)))
-          : OutlinedButton(onPressed: onTap, style: OutlinedButton.styleFrom(side: const BorderSide(color: AppColors.border), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))), child: Text(label, style: const TextStyle(color: AppColors.text, fontWeight: FontWeight.w700))),
+          ? FilledButton(
+              onPressed: onTap,
+              style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+              child: Text(label, style: const TextStyle(fontWeight: FontWeight.w700)))
+          : OutlinedButton(
+              onPressed: onTap,
+              style: OutlinedButton.styleFrom(
+                  side: const BorderSide(color: AppColors.border),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+              child: Text(label, style: const TextStyle(color: AppColors.text, fontWeight: FontWeight.w700))),
     );
   }
 }

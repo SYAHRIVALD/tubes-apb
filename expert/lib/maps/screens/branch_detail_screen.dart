@@ -1,8 +1,13 @@
 import 'package:flutter/material.dart';
-import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:url_launcher/url_launcher.dart';
+import 'package:latlong2/latlong.dart';
+
+import '../../data/models.dart';
+import '../../user/dashboard.dart';
+import '../map_config.dart';
 import '../models/branch.dart';
+import '../widgets/map_tile_error_overlay.dart';
 import 'navigation_screen.dart';
 
 class BranchDetailScreen extends StatefulWidget {
@@ -20,92 +25,118 @@ class BranchDetailScreen extends StatefulWidget {
 }
 
 class _BranchDetailScreenState extends State<BranchDetailScreen> {
-  GoogleMapController? _mapController;
+  final MapController _mapController = MapController();
+  bool _tilesUnavailable = false;
 
-  // Marker untuk cabang yang dipilih
-  Set<Marker> get _markers {
-    return {
+  LatLng? get _realUserPosition => widget.userPosition;
+
+  List<Marker> get _markers {
+    final markers = <Marker>[
       Marker(
-        markerId: MarkerId(widget.branch.id),
-        position: LatLng(widget.branch.latitude, widget.branch.longitude),
-        icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueBlue),
-        infoWindow: InfoWindow(title: widget.branch.name),
+        point: LatLng(widget.branch.latitude, widget.branch.longitude),
+        width: 44,
+        height: 44,
+        child: const Icon(Icons.location_on, size: 42, color: Color(0xFF2E4CB9)),
       ),
-    };
+    ];
+
+    final userPosition = _realUserPosition;
+    if (userPosition != null) {
+      markers.add(
+        Marker(
+          point: userPosition,
+          width: 28,
+          height: 28,
+          child: Container(
+            decoration: BoxDecoration(
+              color: const Color(0xFF2563EB),
+              shape: BoxShape.circle,
+              border: Border.all(color: Colors.white, width: 3),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return markers;
   }
 
-  @override
-  void dispose() {
-    _mapController?.dispose();
-    super.dispose();
-  }
-
-  // Hitung jarak dari user ke cabang
   String _getDistanceText() {
-    if (widget.userPosition == null) return '–';
-    double meters = Geolocator.distanceBetween(
-      widget.userPosition!.latitude,
-      widget.userPosition!.longitude,
+    final userPosition = _realUserPosition;
+    if (userPosition == null) return '-';
+    final meters = Geolocator.distanceBetween(
+      userPosition.latitude,
+      userPosition.longitude,
       widget.branch.latitude,
       widget.branch.longitude,
     );
-    double km = meters / 1000;
+    final km = meters / 1000;
     return '${km.toStringAsFixed(1)} km';
   }
 
-  // Estimasi waktu tempuh (asumsi 30 km/jam)
   String _getEtaText() {
-    if (widget.userPosition == null) return '–';
-    double meters = Geolocator.distanceBetween(
-      widget.userPosition!.latitude,
-      widget.userPosition!.longitude,
+    final userPosition = _realUserPosition;
+    if (userPosition == null) return '-';
+    final meters = Geolocator.distanceBetween(
+      userPosition.latitude,
+      userPosition.longitude,
       widget.branch.latitude,
       widget.branch.longitude,
     );
-    int minutes = (meters / 1000 / 30 * 60).round();
+    final minutes = (meters / 1000 / 30 * 60).round();
     if (minutes < 1) return '< 1 mnt';
     return '~$minutes mnt';
   }
 
-  // ── Buka Google Maps eksternal untuk navigasi ──────────────────────────────
-  Future<void> _openGoogleMapsNavigation() async {
-    final lat = widget.branch.latitude;
-    final lng = widget.branch.longitude;
-
-    // Kalau ada posisi user, pakai sebagai titik awal
-    String url;
-    if (widget.userPosition != null) {
-      final originLat = widget.userPosition!.latitude;
-      final originLng = widget.userPosition!.longitude;
-      url =
-          'https://www.google.com/maps/dir/?api=1&origin=$originLat,$originLng&destination=$lat,$lng&travelmode=driving';
-    } else {
-      url =
-          'https://www.google.com/maps/dir/?api=1&destination=$lat,$lng&travelmode=driving';
-    }
-
-    final uri = Uri.parse(url);
-    if (await canLaunchUrl(uri)) {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
-    } else {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Tidak bisa membuka Google Maps')),
-        );
-      }
-    }
-  }
-
-  // ── Buka layar navigasi in-app ─────────────────────────────────────────────
   void _openInAppNavigation() {
     Navigator.push(
       context,
       MaterialPageRoute(
         builder: (_) => NavigationScreen(
           branch: widget.branch,
-          userPosition: widget.userPosition,
+          userPosition: _realUserPosition,
         ),
       ),
+    );
+  }
+
+  void _handleTileError(Object error) {
+    if (_tilesUnavailable) return;
+    debugPrint('OpenStreetMap tile error: $error');
+    if (!mounted) return;
+    setState(() => _tilesUnavailable = true);
+  }
+
+  void _retryTiles() {
+    setState(() => _tilesUnavailable = false);
+  }
+
+  void _selectBranchForOrder() {
+    final branchId = int.tryParse(widget.branch.id);
+    if (branchId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Cabang ini belum bisa dipakai untuk pesanan')),
+      );
+      return;
+    }
+
+    SessionManager.selectBranch(
+      BranchModel(
+        id: branchId,
+        name: widget.branch.name,
+        address: widget.branch.address,
+        latitude: widget.branch.latitude,
+        longitude: widget.branch.longitude,
+        isOpen: widget.branch.isOpen,
+        openHours: widget.branch.openHours,
+        rating: widget.branch.rating,
+      ),
+    );
+
+    Navigator.pushAndRemoveUntil(
+      context,
+      MaterialPageRoute(builder: (_) => const DashboardScreen()),
+      (route) => false,
     );
   }
 
@@ -117,23 +148,27 @@ class _BranchDetailScreenState extends State<BranchDetailScreen> {
       backgroundColor: Colors.white,
       body: Column(
         children: [
-          // ── Peta cabang yang dipilih ────────────────────────────────────────
           SizedBox(
             height: 280,
             child: Stack(
               children: [
-                GoogleMap(
-                  initialCameraPosition: CameraPosition(
-                    target: LatLng(branch.latitude, branch.longitude),
-                    zoom: 15,
+                FlutterMap(
+                  mapController: _mapController,
+                  options: MapOptions(
+                    initialCenter: LatLng(branch.latitude, branch.longitude),
+                    initialZoom: 15,
                   ),
-                  onMapCreated: (c) => _mapController = c,
-                  markers: _markers,
-                  myLocationEnabled: widget.userPosition != null,
-                  myLocationButtonEnabled: false,
-                  zoomControlsEnabled: false,
+                  children: [
+                    if (!_tilesUnavailable)
+                      TileLayer(
+                        urlTemplate: mapTileUrl,
+                        userAgentPackageName: mapUserAgent,
+                        errorTileCallback: (tile, error, stackTrace) => _handleTileError(error),
+                      ),
+                    MarkerLayer(markers: _markers),
+                  ],
                 ),
-                // Tombol back
+                if (_tilesUnavailable) MapTileErrorOverlay(onRetry: _retryTiles),
                 Positioned(
                   top: 44,
                   left: 12,
@@ -151,22 +186,20 @@ class _BranchDetailScreenState extends State<BranchDetailScreen> {
                     ),
                   ),
                 ),
-                // Info jarak & waktu estimasi
-                if (widget.userPosition != null)
+                if (_realUserPosition != null)
                   Positioned(
                     top: 44,
                     right: 12,
                     child: Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 10, vertical: 6),
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                       decoration: BoxDecoration(
                         color: Colors.white,
                         borderRadius: BorderRadius.circular(8),
                         border: Border.all(color: Colors.grey.shade200),
                       ),
                       child: Text(
-                        '↑ ${_getDistanceText()} · ${_getEtaText()}',
-                        style: TextStyle(
+                        '${_getDistanceText()} - ${_getEtaText()}',
+                        style: const TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.bold,
                           color: Color(0xFF3B4BC8),
@@ -177,14 +210,11 @@ class _BranchDetailScreenState extends State<BranchDetailScreen> {
               ],
             ),
           ),
-
-          // ── Bottom sheet info cabang ────────────────────────────────────────
           Expanded(
             child: SingleChildScrollView(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Handle
                   Center(
                     child: Container(
                       margin: const EdgeInsets.only(top: 8),
@@ -197,8 +227,6 @@ class _BranchDetailScreenState extends State<BranchDetailScreen> {
                     ),
                   ),
                   const SizedBox(height: 12),
-
-                  // Nama & alamat cabang
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     child: Column(
@@ -206,39 +234,30 @@ class _BranchDetailScreenState extends State<BranchDetailScreen> {
                       children: [
                         Text(
                           branch.name,
-                          style: const TextStyle(
-                              fontSize: 17, fontWeight: FontWeight.bold),
+                          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
                         ),
                         const SizedBox(height: 4),
                         Text(
                           branch.address,
-                          style:
-                              TextStyle(fontSize: 12, color: Colors.grey[600]),
+                          style: TextStyle(fontSize: 12, color: Colors.grey[600]),
                         ),
                         const SizedBox(height: 10),
-
-                        // Chips: jam, jarak, rating
                         Wrap(
                           spacing: 6,
+                          runSpacing: 6,
                           children: [
                             _Chip(
-                              label: branch.isOpen
-                                  ? 'Buka · ${branch.openHours}'
-                                  : 'Tutup',
-                              color: branch.isOpen
-                                  ? const Color(0xFFDCFCE7)
-                                  : const Color(0xFFFFE4EE),
-                              textColor: branch.isOpen
-                                  ? const Color(0xFF16A34A)
-                                  : const Color(0xFFC0144A),
+                              label: branch.isOpen ? 'Buka - ${branch.openHours}' : 'Tutup',
+                              color: branch.isOpen ? const Color(0xFFDCFCE7) : const Color(0xFFFFE4EE),
+                              textColor: branch.isOpen ? const Color(0xFF16A34A) : const Color(0xFFC0144A),
                             ),
                             _Chip(
                               label: _getDistanceText(),
-                              color: Color(0xFFE8EAFF),
-                              textColor: Color(0xFF2A38A0),
+                              color: const Color(0xFFE8EAFF),
+                              textColor: const Color(0xFF2A38A0),
                             ),
                             _Chip(
-                              label: '★ ${branch.rating}',
+                              label: 'Rating ${branch.rating}',
                               color: const Color(0xFFFEF9C3),
                               textColor: const Color(0xFFA16207),
                             ),
@@ -247,94 +266,96 @@ class _BranchDetailScreenState extends State<BranchDetailScreen> {
                       ],
                     ),
                   ),
-
                   const SizedBox(height: 14),
-
-                  // Tombol aksi
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     child: Row(
                       children: [
-                        // Navigasi → buka layar navigasi in-app
                         Expanded(
                           child: ElevatedButton.icon(
                             onPressed: _openInAppNavigation,
                             icon: const Icon(Icons.navigation, size: 16),
-                            label: const Text('Navigasi',
-                                style: TextStyle(
-                                    fontSize: 13, fontWeight: FontWeight.bold)),
+                            label: const Text(
+                              'Navigasi',
+                              style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                            ),
                             style: ElevatedButton.styleFrom(
                               backgroundColor: const Color(0xFF3B4BC8),
                               foregroundColor: Colors.white,
                               padding: const EdgeInsets.symmetric(vertical: 12),
-                              shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(8)),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                               elevation: 0,
                             ),
                           ),
                         ),
                         const SizedBox(width: 8),
-                        // Pesan → nanti dihubungkan ke fitur temen (shopping)
                         Expanded(
                           child: OutlinedButton.icon(
-                            onPressed: () {
-                              // TODO: hubungkan ke halaman order milik Aliyah
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                    content: Text('Menuju halaman pesanan...')),
-                              );
-                            },
-                            icon: const Icon(Icons.shopping_cart_outlined,
-                                size: 16),
-                            label: const Text('Pesan di sini',
-                                style: TextStyle(
-                                    fontSize: 13, fontWeight: FontWeight.bold)),
+                            onPressed: branch.isOpen ? _selectBranchForOrder : null,
+                            icon: const Icon(Icons.shopping_cart_outlined, size: 16),
+                            label: const Text(
+                              'Pesan di sini',
+                              style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                            ),
                             style: OutlinedButton.styleFrom(
-                              foregroundColor: const Color(0xFF1a1a1a),
+                              foregroundColor: const Color(0xFF1A1A1A),
                               side: BorderSide(color: Colors.grey.shade300),
                               padding: const EdgeInsets.symmetric(vertical: 12),
-                              shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(8)),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                             ),
                           ),
                         ),
                       ],
                     ),
                   ),
-
                   const SizedBox(height: 16),
-
-                  // Daftar layanan
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: Text('Layanan tersedia',
-                        style: TextStyle(
-                            fontSize: 11,
-                            color: Colors.grey[500],
-                            fontWeight: FontWeight.w500)),
-                  ),
-                  const SizedBox(height: 6),
-                  ...branch.services.map(
-                    (svc) => Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 16, vertical: 10),
-                      decoration: BoxDecoration(
-                        border: Border(
-                            top: BorderSide(color: Colors.grey.shade100)),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(svc.name, style: const TextStyle(fontSize: 12)),
-                          Text(svc.price,
-                              style: const TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.bold,
-                                  color: Color(0xFF2A38A0))),
-                        ],
-                      ),
+                    child: Text(
+                      'Layanan tersedia',
+                      style: TextStyle(fontSize: 11, color: Colors.grey[500], fontWeight: FontWeight.w500),
                     ),
                   ),
+                  const SizedBox(height: 6),
+                  if (branch.services.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                      child: Text(
+                        'Belum ada layanan di cabang ini.',
+                        style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+                      ),
+                    )
+                  else
+                    ...branch.services.map(
+                      (svc) => Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                        decoration: BoxDecoration(
+                          border: Border(top: BorderSide(color: Colors.grey.shade100)),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Expanded(
+                              child: Text(
+                                svc.name,
+                                style: const TextStyle(fontSize: 12),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Text(
+                              svc.price,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                                color: Color(0xFF2A38A0),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
                   const SizedBox(height: 24),
                 ],
               ),
@@ -346,7 +367,6 @@ class _BranchDetailScreenState extends State<BranchDetailScreen> {
   }
 }
 
-// ── Chip kecil ──────────────────────────────────────────────────────────────
 class _Chip extends StatelessWidget {
   final String label;
   final Color color;
@@ -366,9 +386,10 @@ class _Chip extends StatelessWidget {
         color: color,
         borderRadius: BorderRadius.circular(20),
       ),
-      child: Text(label,
-          style: TextStyle(
-              fontSize: 10, fontWeight: FontWeight.bold, color: textColor)),
+      child: Text(
+        label,
+        style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: textColor),
+      ),
     );
   }
 }

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../auth/splash_screen.dart';
+import '../data/app_session_service.dart';
 import '../data/database_helper.dart';
 import '../data/models.dart';
 
@@ -12,6 +13,7 @@ class AccountTab extends StatefulWidget {
 
 class _AccountTabState extends State<AccountTab> {
   final DatabaseHelper _db = DatabaseHelper();
+  final AppSessionService _sessionService = AppSessionService();
   UserModel? _user;
 
   @override
@@ -26,8 +28,9 @@ class _AccountTabState extends State<AccountTab> {
     if (mounted) setState(() => _user = user);
   }
 
-  void _logout() {
-    SessionManager.logout();
+  Future<void> _logout() async {
+    await _sessionService.clear();
+    if (!mounted) return;
     Navigator.pushAndRemoveUntil(
       context,
       MaterialPageRoute(builder: (_) => const SplashScreen()),
@@ -47,12 +50,16 @@ class _AccountTabState extends State<AccountTab> {
             CircleAvatar(
               radius: 45,
               backgroundColor: const Color(0xFF2E4CB9).withAlpha(30),
-              child: const Icon(Icons.person, size: 50, color: Color(0xFF2E4CB9)),
+              child:
+                  const Icon(Icons.person, size: 50, color: Color(0xFF2E4CB9)),
             ),
             const SizedBox(height: 16),
-            Text(_user?.name ?? '-', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+            Text(_user?.name ?? '-',
+                style:
+                    const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
             const SizedBox(height: 4),
-            Text(_user?.email ?? '-', style: TextStyle(color: Colors.grey[600])),
+            Text(_user?.email ?? '-',
+                style: TextStyle(color: Colors.grey[600])),
             const SizedBox(height: 30),
 
             // Info cards
@@ -69,11 +76,13 @@ class _AccountTabState extends State<AccountTab> {
               child: ElevatedButton.icon(
                 onPressed: _logout,
                 icon: const Icon(Icons.logout),
-                label: const Text('LOG OUT', style: TextStyle(fontWeight: FontWeight.bold)),
+                label: const Text('LOG OUT',
+                    style: TextStyle(fontWeight: FontWeight.bold)),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: Colors.red,
                   foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12)),
                 ),
               ),
             ),
@@ -99,7 +108,8 @@ class _AccountTabState extends State<AccountTab> {
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(label, style: TextStyle(fontSize: 11, color: Colors.grey[500])),
+              Text(label,
+                  style: TextStyle(fontSize: 11, color: Colors.grey[500])),
               Text(value, style: const TextStyle(fontWeight: FontWeight.w600)),
             ],
           ),

@@ -10,11 +10,6 @@
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
 
-        <!-- Google Maps API Key — GANTI BAGIAN INI dengan API key kamu -->
-        <meta-data
-            android:name="com.google.android.geo.API_KEY"
-            android:value="nantidiganti" />
-
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -53,15 +48,6 @@
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>
-        </intent>
-        <!-- Untuk buka Google Maps eksternal (url_launcher) -->
-        <intent>
-            <action android:name="android.intent.action.VIEW" />
-            <data android:scheme="https" />
-        </intent>
-        <intent>
-            <action android:name="android.intent.action.VIEW" />
-            <data android:scheme="geo" />
         </intent>
     </queries>
 </manifest>

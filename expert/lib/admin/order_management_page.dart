@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'dashboard_admin.dart';
-import '../data/database_helper.dart';
+import '../data/firestore_database_service.dart';
 import '../data/models.dart';
 
 class OrderManagementPage extends StatefulWidget {
@@ -11,11 +12,29 @@ class OrderManagementPage extends StatefulWidget {
 }
 
 class _OrderManagementPageState extends State<OrderManagementPage> {
+  static const String _statusPending = 'Pending';
+  static const String _statusPrinting = 'Sedang Dicetak';
+  static const String _statusReady = 'Siap Diambil';
+  static const String _statusPickedUp = 'Sudah Diambil';
+
   String selectedFilter = 'Semua';
-  final List<String> filters = ['Semua', 'Pending', 'Sedang Dicetak', 'Siap Diambil'];
-  final DatabaseHelper _db = DatabaseHelper();
+  final List<String> filters = [
+    'Semua',
+    _statusPending,
+    _statusPrinting,
+    _statusReady,
+    _statusPickedUp,
+  ];
+  final List<String> _statuses = [
+    _statusPending,
+    _statusPrinting,
+    _statusReady,
+    _statusPickedUp,
+  ];
+  final FirestoreDatabaseService _db = FirestoreDatabaseService();
 
   List<OrderModel> orders = [];
+  Map<String, List<OrderItemModel>> orderItems = {};
   bool _loading = true;
 
   @override
@@ -26,7 +45,17 @@ class _OrderManagementPageState extends State<OrderManagementPage> {
 
   Future<void> _loadOrders() async {
     final data = await _db.getAllOrders();
-    if (mounted) setState(() { orders = data; _loading = false; });
+    final itemEntries = await Future.wait(
+      data.map((order) async =>
+          MapEntry(order.orderId, await _db.getOrderItems(order.orderId))),
+    );
+    if (mounted) {
+      setState(() {
+        orders = data;
+        orderItems = Map.fromEntries(itemEntries);
+        _loading = false;
+      });
+    }
   }
 
   List<OrderModel> get filteredOrders {
@@ -34,28 +63,185 @@ class _OrderManagementPageState extends State<OrderManagementPage> {
     return orders.where((o) => o.status == selectedFilter).toList();
   }
 
-  Future<void> _updateStatus(String orderId, String newStatus, int userId) async {
-    await _db.updateOrderStatus(orderId, newStatus);
+  Future<void> _updateStatus(OrderModel order, String newStatus) async {
+    if (order.status == _statusPickedUp) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          duration: Duration(seconds: 2),
+          content: Text('Pesanan sudah diambil dan tidak bisa diedit lagi.'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
 
-    // Insert notifikasi ke user
-    await _db.insertNotification(NotificationModel(
-      userId: userId,
-      title: 'Status Pesanan Diperbarui',
-      message: 'Pesanan $orderId sekarang: $newStatus',
-      createdAt: DateTime.now().toIso8601String(),
-    ));
+    if (order.status == _statusReady && newStatus != _statusPickedUp) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          duration: Duration(seconds: 2),
+          content: Text(
+              'Pesanan sudah siap diambil. Hanya bisa ditandai sudah selesai.'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
 
-    _loadOrders();
+    if (newStatus == _statusReady) {
+      final confirmed = await _confirmReadyOrder(order);
+      if (confirmed != true) return;
+    }
+
+    if (newStatus == _statusPickedUp) {
+      final confirmed = await _confirmFinishOrder(order);
+      if (confirmed != true) return;
+    }
+
+    try {
+      await _db.updateOrderStatus(order.orderId, newStatus);
+      await _loadOrders();
+
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          duration: const Duration(seconds: 2),
+          content: Text(_statusUpdateMessage(order, newStatus)),
+          backgroundColor: Colors.green,
+        ),
+      );
+    } on StateError catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          duration: const Duration(seconds: 2),
+          content: Text(error.message),
+          backgroundColor: Colors.red,
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          duration: Duration(seconds: 2),
+          content: Text('Gagal memperbarui status pesanan.'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+  }
+
+  String _statusUpdateMessage(OrderModel order, String newStatus) {
+    if (newStatus == _statusReady) {
+      return 'Pesanan ${order.orderId} siap diambil dan pelanggan diberi notifikasi.';
+    }
+    if (newStatus == _statusPickedUp) {
+      return 'Pesanan ${order.orderId} sudah selesai.';
+    }
+    return 'Status pesanan ${order.orderId} diperbarui.';
+  }
+
+  List<String> _statusOptionsForOrder(OrderModel order) {
+    if (order.status == _statusPickedUp) return _statuses;
+    return [_statusPending, _statusPrinting, _statusReady];
+  }
+
+  Future<bool?> _confirmReadyOrder(OrderModel order) {
+    return showDialog<bool>(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          title: const Text('Pesanan siap diambil?'),
+          content: Text(
+            'Pesanan ${order.orderId} akan diberi status siap diambil. Pelanggan juga akan menerima notifikasi.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Batal'),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(context, true),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                foregroundColor: Colors.white,
+              ),
+              child: const Text('Ya, siap diambil'),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Future<bool?> _confirmFinishOrder(OrderModel order) {
+    return showDialog<bool>(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          title: const Text('Tandai sudah selesai?'),
+          content: Text(
+            'Pesanan ${order.orderId} akan ditandai sudah diambil, dikunci, dan notifikasi siap ambil akan dihentikan.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Batal'),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(context, true),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                foregroundColor: Colors.white,
+              ),
+              child: const Text('Ya, sudah selesai'),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Future<void> _openFile(OrderItemModel item) async {
+    final rawUrl = item.fileUrl;
+    if (rawUrl == null || rawUrl.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+            content: Text('File upload belum tersedia.'),
+            backgroundColor: Colors.red),
+      );
+      return;
+    }
+
+    final uri = Uri.tryParse(rawUrl);
+    if (uri == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+            content: Text('URL file tidak valid.'),
+            backgroundColor: Colors.red),
+      );
+      return;
+    }
+
+    final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!opened && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+            content: Text('File belum bisa dibuka di perangkat ini.'),
+            backgroundColor: Colors.red),
+      );
+    }
   }
 
   Color _getStatusColor(String status) {
     switch (status) {
-      case 'Pending':
+      case _statusPending:
         return const Color(0xFFFF9800);
-      case 'Sedang Dicetak':
+      case _statusPrinting:
         return const Color(0xFF2196F3);
-      case 'Siap Diambil':
+      case _statusReady:
         return const Color(0xFF4CAF50);
+      case _statusPickedUp:
+        return const Color(0xFF7C7C88);
       default:
         return Colors.grey;
     }
@@ -68,7 +254,10 @@ class _OrderManagementPageState extends State<OrderManagementPage> {
       body: SafeArea(
         child: Column(
           children: [
-            CustomHeader(title: 'Pesanan', showBack: true, onBack: () => Navigator.pop(context)),
+            CustomHeader(
+                title: 'Pesanan',
+                showBack: true,
+                onBack: () => Navigator.pop(context)),
             const SizedBox(height: 12),
             // Filter chips
             SizedBox(
@@ -87,7 +276,9 @@ class _OrderManagementPageState extends State<OrderManagementPage> {
                       },
                       selectedColor: AppColors.primary,
                       labelStyle: TextStyle(
-                        color: selectedFilter == filter ? Colors.white : Colors.black87,
+                        color: selectedFilter == filter
+                            ? Colors.white
+                            : Colors.black87,
                         fontWeight: FontWeight.w600,
                         fontSize: 12,
                       ),
@@ -101,70 +292,183 @@ class _OrderManagementPageState extends State<OrderManagementPage> {
               child: _loading
                   ? const Center(child: CircularProgressIndicator())
                   : filteredOrders.isEmpty
-                      ? const Center(child: Text('Belum ada pesanan.', style: TextStyle(color: Colors.grey)))
+                      ? const Center(
+                          child: Text('Belum ada pesanan.',
+                              style: TextStyle(color: Colors.grey)))
                       : ListView.builder(
                           padding: const EdgeInsets.symmetric(horizontal: 18),
                           itemCount: filteredOrders.length,
                           itemBuilder: (context, index) {
                             final order = filteredOrders[index];
+                            final items = orderItems[order.orderId] ??
+                                const <OrderItemModel>[];
+                            final isReady = order.status == _statusReady;
+                            final isFinal = order.status == _statusPickedUp;
+                            final statusColor = _getStatusColor(order.status);
                             return Container(
                               margin: const EdgeInsets.only(bottom: 16),
                               padding: const EdgeInsets.all(16),
                               decoration: BoxDecoration(
-                                color: Colors.white,
+                                color: isFinal
+                                    ? Colors.grey.shade100
+                                    : Colors.white,
                                 borderRadius: BorderRadius.circular(12),
-                                border: Border.all(color: AppColors.border),
+                                border: Border.all(
+                                    color: isFinal
+                                        ? Colors.grey.shade300
+                                        : AppColors.border),
                               ),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Row(
-                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.spaceBetween,
                                     children: [
-                                      Text(order.orderId, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
+                                      Text(order.orderId,
+                                          style: TextStyle(
+                                              fontSize: 14,
+                                              fontWeight: FontWeight.bold,
+                                              color: isFinal
+                                                  ? Colors.grey.shade600
+                                                  : Colors.black87)),
                                       Container(
-                                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 10, vertical: 4),
                                         decoration: BoxDecoration(
-                                          color: _getStatusColor(order.status).withAlpha(30),
-                                          borderRadius: BorderRadius.circular(20),
+                                          color: statusColor.withAlpha(30),
+                                          borderRadius:
+                                              BorderRadius.circular(20),
                                         ),
-                                        child: Text(order.status, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: _getStatusColor(order.status))),
+                                        child: Text(order.status,
+                                            style: TextStyle(
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.w700,
+                                                color: statusColor)),
                                       ),
                                     ],
                                   ),
                                   const SizedBox(height: 4),
-                                  Text('Cabang: ${order.branchName}', style: const TextStyle(fontSize: 12, color: Colors.grey)),
-                                  Text('Total: Rp ${order.totalPrice}', style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                                  Text('Cabang: ${order.branchName}',
+                                      style: const TextStyle(
+                                          fontSize: 12, color: Colors.grey)),
+                                  Text('Total: Rp ${order.totalPrice}',
+                                      style: const TextStyle(
+                                          fontSize: 12, color: Colors.grey)),
+                                  if (items.isNotEmpty) ...[
+                                    const SizedBox(height: 12),
+                                    const Divider(height: 1),
+                                    const SizedBox(height: 10),
+                                    Text('Item (${items.length})',
+                                        style: const TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w700)),
+                                    const SizedBox(height: 8),
+                                    ...items.map((item) => _OrderItemRow(
+                                          item: item,
+                                          onOpenFile: () => _openFile(item),
+                                          fileActionsEnabled: !isFinal,
+                                        )),
+                                  ],
                                   const SizedBox(height: 10),
                                   Row(
-                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.spaceBetween,
                                     children: [
-                                      const Text('Ubah Status:', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                                      const Text('Ubah Status:',
+                                          style: TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w600)),
                                       Container(
-                                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 10),
                                         decoration: BoxDecoration(
-                                          border: Border.all(color: Colors.grey.shade300),
-                                          borderRadius: BorderRadius.circular(8),
+                                          border: Border.all(
+                                              color: Colors.grey.shade300),
+                                          borderRadius:
+                                              BorderRadius.circular(8),
                                         ),
                                         child: DropdownButton<String>(
                                           value: order.status,
                                           underline: const SizedBox(),
-                                          icon: const Icon(Icons.arrow_drop_down, size: 18),
-                                          style: const TextStyle(fontSize: 12, color: Colors.black87, fontWeight: FontWeight.bold),
-                                          onChanged: (String? newValue) {
-                                            if (newValue != null) _updateStatus(order.orderId, newValue, order.userId);
-                                          },
-                                          items: <String>['Pending', 'Sedang Dicetak', 'Siap Diambil']
-                                              .map<DropdownMenuItem<String>>((String value) {
-                                            return DropdownMenuItem<String>(
-                                              value: value,
-                                              child: Text(value),
-                                            );
-                                          }).toList(),
+                                          icon: const Icon(
+                                              Icons.arrow_drop_down,
+                                              size: 18),
+                                          style: const TextStyle(
+                                              fontSize: 12,
+                                              color: Colors.black87,
+                                              fontWeight: FontWeight.bold),
+                                          onChanged: (isReady || isFinal)
+                                              ? null
+                                              : (String? newValue) {
+                                                  if (newValue != null) {
+                                                    _updateStatus(
+                                                        order, newValue);
+                                                  }
+                                                },
+                                          items:
+                                              _statusOptionsForOrder(order).map(
+                                            (String value) {
+                                              return DropdownMenuItem<String>(
+                                                value: value,
+                                                child: Text(value),
+                                              );
+                                            },
+                                          ).toList(),
                                         ),
                                       ),
                                     ],
                                   ),
+                                  if (isReady) ...[
+                                    const SizedBox(height: 10),
+                                    SizedBox(
+                                      width: double.infinity,
+                                      child: ElevatedButton.icon(
+                                        onPressed: () => _updateStatus(
+                                            order, _statusPickedUp),
+                                        icon: const Icon(Icons.done_all,
+                                            size: 18),
+                                        label: const Text('Sudah Selesai'),
+                                        style: ElevatedButton.styleFrom(
+                                          backgroundColor: AppColors.primary,
+                                          foregroundColor: Colors.white,
+                                          shape: RoundedRectangleBorder(
+                                            borderRadius:
+                                                BorderRadius.circular(8),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                  if (isFinal) ...[
+                                    const SizedBox(height: 10),
+                                    Container(
+                                      width: double.infinity,
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 12, vertical: 10),
+                                      decoration: BoxDecoration(
+                                        color: Colors.grey.shade200,
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
+                                      child: Row(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
+                                        children: [
+                                          Icon(Icons.lock_outline,
+                                              size: 16,
+                                              color: Colors.grey.shade600),
+                                          const SizedBox(width: 8),
+                                          Text(
+                                            'Pesanan sudah selesai',
+                                            style: TextStyle(
+                                              color: Colors.grey.shade700,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
                                 ],
                               ),
                             );
@@ -173,6 +477,96 @@ class _OrderManagementPageState extends State<OrderManagementPage> {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _OrderItemRow extends StatelessWidget {
+  final OrderItemModel item;
+  final VoidCallback onOpenFile;
+  final bool fileActionsEnabled;
+
+  const _OrderItemRow({
+    required this.item,
+    required this.onOpenFile,
+    this.fileActionsEnabled = true,
+  });
+
+  bool get _canOpenFile =>
+      fileActionsEnabled && (item.fileUrl ?? '').isNotEmpty;
+
+  @override
+  Widget build(BuildContext context) {
+    final fileLabel =
+        item.fileName ?? item.filePath?.split('/').last ?? 'File upload';
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF7F8FC),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  item.serviceName,
+                  style: const TextStyle(
+                      fontSize: 12, fontWeight: FontWeight.w700),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              Text(
+                'Rp ${item.price}',
+                style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.primary),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Ukuran: ${item.size} - Qty: ${item.quantity}',
+            style: const TextStyle(fontSize: 11, color: Color(0xFF7C7C88)),
+          ),
+          if (item.fileName != null ||
+              item.filePath != null ||
+              item.fileUrl != null) ...[
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    fileLabel,
+                    style:
+                        const TextStyle(fontSize: 11, color: Color(0xFF7C7C88)),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                OutlinedButton.icon(
+                  onPressed: _canOpenFile ? onOpenFile : null,
+                  icon: const Icon(Icons.open_in_new, size: 14),
+                  label: const Text('Buka File'),
+                  style: OutlinedButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    textStyle: const TextStyle(
+                        fontSize: 11, fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ],
       ),
     );
   }

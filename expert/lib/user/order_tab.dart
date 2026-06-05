@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'order_detail.dart';
-import '../data/database_helper.dart';
+import '../data/firestore_database_service.dart';
 import '../data/models.dart';
 
 class OrderTab extends StatefulWidget {
@@ -11,7 +11,10 @@ class OrderTab extends StatefulWidget {
 }
 
 class _OrderTabState extends State<OrderTab> {
-  final DatabaseHelper _db = DatabaseHelper();
+  static const String _statusReady = 'Siap Diambil';
+  static const String _statusPickedUp = 'Sudah Diambil';
+
+  final FirestoreDatabaseService _db = FirestoreDatabaseService();
   List<OrderModel> _orders = [];
   bool _loading = true;
 
@@ -30,15 +33,95 @@ class _OrderTabState extends State<OrderTab> {
   Future<void> _loadOrders() async {
     if (SessionManager.currentUserId == null) return;
     final data = await _db.getOrdersByUser(SessionManager.currentUserId!);
-    if (mounted) setState(() { _orders = data; _loading = false; });
+    if (mounted) {
+      setState(() {
+        _orders = data;
+        _loading = false;
+      });
+    }
+  }
+
+  bool _isReadyForPickup(OrderModel order) => order.status == _statusReady;
+
+  bool _isFinalOrder(OrderModel order) => order.status == _statusPickedUp;
+
+  Future<void> _markOrderPickedUp(OrderModel order) async {
+    final confirmed = await _confirmPickedUp(order);
+    if (confirmed != true) return;
+
+    try {
+      await _db.updateOrderStatus(order.orderId, _statusPickedUp);
+      await _loadOrders();
+
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          duration: const Duration(seconds: 2),
+          content: Text('Pesanan ${order.orderId} sudah ditandai diambil.'),
+          backgroundColor: Colors.green,
+        ),
+      );
+    } on StateError catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          duration: const Duration(seconds: 2),
+          content: Text(error.message),
+          backgroundColor: Colors.red,
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          duration: Duration(seconds: 2),
+          content: Text('Gagal menandai pesanan sudah diambil.'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+  }
+
+  Future<bool?> _confirmPickedUp(OrderModel order) {
+    return showDialog<bool>(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          title: const Text('Pesanan sudah diambil?'),
+          content: Text(
+            'Pesanan ${order.orderId} akan ditandai sudah diambil dan tidak bisa dibuka lagi.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Batal'),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(context, true),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF2E4CB9),
+                foregroundColor: Colors.white,
+              ),
+              child: const Text('Ya, sudah diambil'),
+            ),
+          ],
+        );
+      },
+    );
   }
 
   Color _getStatusColor(String status) {
     switch (status) {
-      case 'Pending': return const Color(0xFFFF9800);
-      case 'Sedang Dicetak': return const Color(0xFF2196F3);
-      case 'Siap Diambil': return const Color(0xFF4CAF50);
-      default: return Colors.grey;
+      case 'Pending':
+        return const Color(0xFFFF9800);
+      case 'Sedang Dicetak':
+        return const Color(0xFF2196F3);
+      case _statusReady:
+        return const Color(0xFF4CAF50);
+      case _statusPickedUp:
+        return const Color(0xFF7C7C88);
+      default:
+        return Colors.grey;
     }
   }
 
@@ -58,14 +141,21 @@ class _OrderTabState extends State<OrderTab> {
                 bottomRight: Radius.circular(20),
               ),
             ),
-            child: const Text('Pesanan Saya', style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
+            child: const Text('Pesanan Saya',
+                style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold)),
           ),
           Expanded(
             child: _loading
                 ? const Center(child: CircularProgressIndicator())
                 : _orders.isEmpty
-                    ? const Center(child: Text('Belum ada pesanan.\nCheckout dari keranjang untuk membuat pesanan.',
-                        textAlign: TextAlign.center, style: TextStyle(color: Colors.grey)))
+                    ? const Center(
+                        child: Text(
+                            'Belum ada pesanan.\nCheckout dari keranjang untuk membuat pesanan.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: Colors.grey)))
                     : RefreshIndicator(
                         onRefresh: _loadOrders,
                         child: ListView.builder(
@@ -73,51 +163,138 @@ class _OrderTabState extends State<OrderTab> {
                           itemCount: _orders.length,
                           itemBuilder: (context, index) {
                             final order = _orders[index];
+                            final isReady = _isReadyForPickup(order);
+                            final isFinal = _isFinalOrder(order);
+                            final statusColor = _getStatusColor(order.status);
                             return Container(
                               margin: const EdgeInsets.only(bottom: 12),
                               padding: const EdgeInsets.all(16),
                               decoration: BoxDecoration(
-                                color: Colors.white,
+                                color: isFinal
+                                    ? Colors.grey.shade100
+                                    : Colors.white,
                                 borderRadius: BorderRadius.circular(12),
-                                border: Border.all(color: Colors.grey.shade200),
+                                border: Border.all(
+                                    color: isFinal
+                                        ? Colors.grey.shade300
+                                        : Colors.grey.shade200),
                               ),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Row(
-                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.spaceBetween,
                                     children: [
-                                      Text(order.orderId, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                                      Text(order.orderId,
+                                          style: TextStyle(
+                                              fontWeight: FontWeight.bold,
+                                              fontSize: 14,
+                                              color: isFinal
+                                                  ? Colors.grey.shade600
+                                                  : Colors.black87)),
                                       Container(
-                                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 10, vertical: 4),
                                         decoration: BoxDecoration(
-                                          color: _getStatusColor(order.status).withAlpha(30),
-                                          borderRadius: BorderRadius.circular(20),
+                                          color: statusColor.withAlpha(30),
+                                          borderRadius:
+                                              BorderRadius.circular(20),
                                         ),
-                                        child: Text(order.status, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: _getStatusColor(order.status))),
+                                        child: Text(order.status,
+                                            style: TextStyle(
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.w700,
+                                                color: statusColor)),
                                       ),
                                     ],
                                   ),
                                   const SizedBox(height: 6),
-                                  Text('Cabang: ${order.branchName}', style: TextStyle(fontSize: 12, color: Colors.grey[600])),
-                                  Text('Total: Rp ${order.totalPrice}', style: TextStyle(fontSize: 12, color: Colors.grey[600])),
+                                  Text('Cabang: ${order.branchName}',
+                                      style: TextStyle(
+                                          fontSize: 12,
+                                          color: Colors.grey[600])),
+                                  Text('Total: Rp ${order.totalPrice}',
+                                      style: TextStyle(
+                                          fontSize: 12,
+                                          color: Colors.grey[600])),
                                   const SizedBox(height: 10),
-                                  SizedBox(
-                                    width: double.infinity,
-                                    child: OutlinedButton(
-                                      onPressed: () async {
-                                        await Navigator.push(context, MaterialPageRoute(
-                                          builder: (_) => OrderDetailScreen(order: order),
-                                        ));
-                                        _loadOrders();
-                                      },
-                                      style: OutlinedButton.styleFrom(
-                                        side: BorderSide(color: Colors.grey.shade300),
-                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                  if (isFinal)
+                                    Container(
+                                      width: double.infinity,
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 12, vertical: 10),
+                                      decoration: BoxDecoration(
+                                        color: Colors.grey.shade200,
+                                        borderRadius: BorderRadius.circular(8),
                                       ),
-                                      child: const Text('Detail', style: TextStyle(fontWeight: FontWeight.w600)),
+                                      child: Row(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
+                                        children: [
+                                          Icon(Icons.lock_outline,
+                                              size: 16,
+                                              color: Colors.grey.shade600),
+                                          const SizedBox(width: 8),
+                                          Text(
+                                            'Pesanan sudah diambil',
+                                            style: TextStyle(
+                                              color: Colors.grey.shade700,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    )
+                                  else ...[
+                                    SizedBox(
+                                      width: double.infinity,
+                                      child: OutlinedButton(
+                                        onPressed: () async {
+                                          await Navigator.push(
+                                              context,
+                                              MaterialPageRoute(
+                                                builder: (_) =>
+                                                    OrderDetailScreen(
+                                                        order: order),
+                                              ));
+                                          _loadOrders();
+                                        },
+                                        style: OutlinedButton.styleFrom(
+                                          side: BorderSide(
+                                              color: Colors.grey.shade300),
+                                          shape: RoundedRectangleBorder(
+                                              borderRadius:
+                                                  BorderRadius.circular(8)),
+                                        ),
+                                        child: const Text('Detail',
+                                            style: TextStyle(
+                                                fontWeight: FontWeight.w600)),
+                                      ),
                                     ),
-                                  ),
+                                    if (isReady) ...[
+                                      const SizedBox(height: 8),
+                                      SizedBox(
+                                        width: double.infinity,
+                                        child: ElevatedButton.icon(
+                                          onPressed: () =>
+                                              _markOrderPickedUp(order),
+                                          icon: const Icon(Icons.done_all,
+                                              size: 18),
+                                          label: const Text('Sudah Diambil'),
+                                          style: ElevatedButton.styleFrom(
+                                            backgroundColor:
+                                                const Color(0xFF2E4CB9),
+                                            foregroundColor: Colors.white,
+                                            shape: RoundedRectangleBorder(
+                                              borderRadius:
+                                                  BorderRadius.circular(8),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ],
                                 ],
                               ),
                             );

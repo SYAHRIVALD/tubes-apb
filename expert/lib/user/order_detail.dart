@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../data/database_helper.dart';
+import '../data/firestore_database_service.dart';
 import '../data/models.dart';
 
 class OrderDetailScreen extends StatefulWidget {
@@ -11,7 +11,7 @@ class OrderDetailScreen extends StatefulWidget {
 }
 
 class _OrderDetailScreenState extends State<OrderDetailScreen> {
-  final DatabaseHelper _db = DatabaseHelper();
+  final FirestoreDatabaseService _db = FirestoreDatabaseService();
   List<OrderItemModel> _items = [];
   bool _loading = true;
 
@@ -23,15 +23,37 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
 
   Future<void> _loadItems() async {
     final data = await _db.getOrderItems(widget.order.orderId);
-    if (mounted) setState(() { _items = data; _loading = false; });
+    if (mounted) {
+      setState(() {
+        _items = data;
+        _loading = false;
+      });
+    }
   }
 
   Color _getStatusColor(String status) {
     switch (status) {
-      case 'Pending': return const Color(0xFFFF9800);
-      case 'Sedang Dicetak': return const Color(0xFF2196F3);
-      case 'Siap Diambil': return const Color(0xFF4CAF50);
-      default: return Colors.grey;
+      case 'Pending':
+        return const Color(0xFFFF9800);
+      case 'Sedang Dicetak':
+        return const Color(0xFF2196F3);
+      case 'Siap Diambil':
+        return const Color(0xFF4CAF50);
+      case 'Sudah Diambil':
+        return const Color(0xFF7C7C88);
+      default:
+        return Colors.grey;
+    }
+  }
+
+  IconData _getStatusIcon(String status) {
+    switch (status) {
+      case 'Siap Diambil':
+        return Icons.check_circle;
+      case 'Sudah Diambil':
+        return Icons.lock_outline;
+      default:
+        return Icons.access_time;
     }
   }
 
@@ -59,20 +81,27 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                     decoration: BoxDecoration(
                       color: _getStatusColor(order.status).withAlpha(20),
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: _getStatusColor(order.status).withAlpha(50)),
+                      border: Border.all(
+                          color: _getStatusColor(order.status).withAlpha(50)),
                     ),
                     child: Row(
                       children: [
                         Icon(
-                          order.status == 'Siap Diambil' ? Icons.check_circle : Icons.access_time,
+                          _getStatusIcon(order.status),
                           color: _getStatusColor(order.status),
                         ),
                         const SizedBox(width: 12),
                         Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text('Status Pesanan', style: TextStyle(fontSize: 12, color: Colors.grey)),
-                            Text(order.status, style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: _getStatusColor(order.status))),
+                            const Text('Status Pesanan',
+                                style: TextStyle(
+                                    fontSize: 12, color: Colors.grey)),
+                            Text(order.status,
+                                style: TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.bold,
+                                    color: _getStatusColor(order.status))),
                           ],
                         ),
                       ],
@@ -91,7 +120,9 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text('Info Pesanan', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                        const Text('Info Pesanan',
+                            style: TextStyle(
+                                fontWeight: FontWeight.bold, fontSize: 15)),
                         const Divider(),
                         _infoRow('Order ID', order.orderId),
                         _infoRow('Cabang', order.branchName),
@@ -113,34 +144,56 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Item Pesanan (${_items.length})', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                        Text('Item Pesanan (${_items.length})',
+                            style: const TextStyle(
+                                fontWeight: FontWeight.bold, fontSize: 15)),
                         const Divider(),
                         ..._items.map((item) => Padding(
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Container(
-                                width: 40, height: 40,
-                                decoration: BoxDecoration(color: Colors.blue.shade50, borderRadius: BorderRadius.circular(8)),
-                                child: const Icon(Icons.print, size: 20, color: Color(0xFF2E4CB9)),
+                              padding: const EdgeInsets.only(bottom: 12),
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Container(
+                                    width: 40,
+                                    height: 40,
+                                    decoration: BoxDecoration(
+                                        color: Colors.blue.shade50,
+                                        borderRadius: BorderRadius.circular(8)),
+                                    child: const Icon(Icons.print,
+                                        size: 20, color: Color(0xFF2E4CB9)),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(item.serviceName,
+                                            style: const TextStyle(
+                                                fontWeight: FontWeight.w600)),
+                                        Text(
+                                            'Ukuran: ${item.size}  ·  Qty: ${item.quantity}',
+                                            style: TextStyle(
+                                                fontSize: 12,
+                                                color: Colors.grey[600])),
+                                        if (item.fileName != null ||
+                                            item.filePath != null ||
+                                            item.fileUrl != null)
+                                          Text(
+                                              'File: ${item.fileName ?? item.filePath?.split('/').last ?? 'File upload'}',
+                                              style: TextStyle(
+                                                  fontSize: 11,
+                                                  color: Colors.grey[500])),
+                                      ],
+                                    ),
+                                  ),
+                                  Text('Rp ${item.price}',
+                                      style: const TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          color: Color(0xFF2E4CB9))),
+                                ],
                               ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(item.serviceName, style: const TextStyle(fontWeight: FontWeight.w600)),
-                                    Text('Ukuran: ${item.size}  ·  Qty: ${item.quantity}', style: TextStyle(fontSize: 12, color: Colors.grey[600])),
-                                    if (item.filePath != null)
-                                      Text('File: ${item.filePath!.split('/').last}', style: TextStyle(fontSize: 11, color: Colors.grey[500])),
-                                  ],
-                                ),
-                              ),
-                              Text('Rp ${item.price}', style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF2E4CB9))),
-                            ],
-                          ),
-                        )),
+                            )),
                       ],
                     ),
                   ),
@@ -157,7 +210,9 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Text(label, style: TextStyle(fontSize: 13, color: Colors.grey[600])),
-          Text(value, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+          Text(value,
+              style:
+                  const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
         ],
       ),
     );

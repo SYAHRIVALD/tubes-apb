@@ -1,6 +1,7 @@
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart';
 import 'models.dart';
+import 'product_images.dart';
 
 /// Singleton database helper — semua CRUD operasi ada di sini.
 class DatabaseHelper {
@@ -20,7 +21,7 @@ class DatabaseHelper {
     String path = join(await getDatabasesPath(), 'expert_printing.db');
     return await openDatabase(
       path,
-      version: 2, // Naikkan versi biar ngetrigger onUpgrade
+      version: 5,
       onCreate: _createTables,
       onUpgrade: (db, oldVersion, newVersion) async {
         // Kalau versi naik, reset database (hapus tabel, bikin ulang + isi dummy)
@@ -34,10 +35,15 @@ class DatabaseHelper {
         await db.execute('DROP TABLE IF EXISTS users');
         await _createTables(db, newVersion);
       },
+      onOpen: (db) async {
+        await _createSessionTable(db);
+      },
     );
   }
 
   Future<void> _createTables(Database db, int version) async {
+    await _createSessionTable(db);
+
     await db.execute('''
       CREATE TABLE users (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -57,7 +63,8 @@ class DatabaseHelper {
         options TEXT DEFAULT '',
         description TEXT DEFAULT '',
         isActive INTEGER NOT NULL DEFAULT 1,
-        icon TEXT DEFAULT 'print_outlined'
+        icon TEXT DEFAULT 'print_outlined',
+        imageUrl TEXT DEFAULT ''
       )
     ''');
 
@@ -69,7 +76,7 @@ class DatabaseHelper {
         latitude REAL NOT NULL DEFAULT 0.0,
         longitude REAL NOT NULL DEFAULT 0.0,
         isOpen INTEGER NOT NULL DEFAULT 1,
-        openHours TEXT DEFAULT '08.00 – 20.00',
+        openHours TEXT DEFAULT '08.00 - 20.00',
         rating REAL DEFAULT 0.0
       )
     ''');
@@ -93,6 +100,7 @@ class DatabaseHelper {
         quantity INTEGER NOT NULL DEFAULT 1,
         size TEXT DEFAULT '',
         filePath TEXT,
+        fileName TEXT,
         unitPrice INTEGER NOT NULL DEFAULT 0,
         totalPrice INTEGER NOT NULL DEFAULT 0,
         FOREIGN KEY (userId) REFERENCES users(id) ON DELETE CASCADE,
@@ -123,6 +131,8 @@ class DatabaseHelper {
         quantity INTEGER NOT NULL DEFAULT 1,
         size TEXT DEFAULT '',
         filePath TEXT,
+        fileName TEXT,
+        fileUrl TEXT,
         price INTEGER NOT NULL DEFAULT 0,
         FOREIGN KEY (orderId) REFERENCES orders(orderId) ON DELETE CASCADE
       )
@@ -139,9 +149,18 @@ class DatabaseHelper {
         FOREIGN KEY (userId) REFERENCES users(id) ON DELETE CASCADE
       )
     ''');
-    
+
     // Panggil seeder setelah tabel selesai dibuat
     await _seedData(db);
+  }
+
+  Future<void> _createSessionTable(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS app_session (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+      )
+    ''');
   }
 
   Future<void> _seedData(Database db) async {
@@ -155,48 +174,121 @@ class DatabaseHelper {
 
     // 2. Seed Dummy Services
     final services = [
-      {'name': 'Print Booklet', 'price': 15000, 'unit': 'pcs', 'options': 'A4, A5', 'description': 'Cetak booklet warna berkualitas tinggi untuk majalah atau portofolio.', 'isActive': 1},
-      {'name': 'Print Poster', 'price': 5000, 'unit': 'lembar', 'options': 'A3, A3+', 'description': 'Poster ukuran besar dengan bahan Art Carton.', 'isActive': 1},
-      {'name': 'Cetak ID Card', 'price': 10000, 'unit': 'pcs', 'options': 'PVC', 'description': 'ID Card bahan PVC anti air.', 'isActive': 1},
-      {'name': 'Print Hitam Putih', 'price': 500, 'unit': 'lembar', 'options': 'A4, F4', 'description': 'Print dokumen hitam putih biasa untuk tugas.', 'isActive': 1},
-      {'name': 'Print Warna', 'price': 1000, 'unit': 'lembar', 'options': 'A4, F4', 'description': 'Print warna standar di kertas HVS.', 'isActive': 1},
+      {
+        'name': 'Print Booklet',
+        'price': 15000,
+        'unit': 'pcs',
+        'options': 'A4, A5',
+        'description':
+            'Cetak booklet warna berkualitas tinggi untuk majalah atau portofolio.',
+        'isActive': 1,
+        'imageUrl': bookletImageUrl
+      },
+      {
+        'name': 'Print Poster',
+        'price': 5000,
+        'unit': 'lembar',
+        'options': 'A3, A3+',
+        'description': 'Poster ukuran besar dengan bahan Art Carton.',
+        'isActive': 1,
+        'imageUrl': posterImageUrl
+      },
+      {
+        'name': 'Cetak ID Card',
+        'price': 10000,
+        'unit': 'pcs',
+        'options': 'PVC',
+        'description': 'ID Card bahan PVC anti air.',
+        'isActive': 1,
+        'imageUrl': idCardImageUrl
+      },
+      {
+        'name': 'Print Hitam Putih',
+        'price': 500,
+        'unit': 'lembar',
+        'options': 'A4, F4',
+        'description': 'Print dokumen hitam putih biasa untuk tugas.',
+        'isActive': 1,
+        'imageUrl': blackWhitePrintImageUrl
+      },
+      {
+        'name': 'Print Warna',
+        'price': 1000,
+        'unit': 'lembar',
+        'options': 'A4, F4',
+        'description': 'Print warna standar di kertas HVS.',
+        'isActive': 1,
+        'imageUrl': colorPrintImageUrl
+      },
+      {
+        'name': 'Print Banner',
+        'price': 25000,
+        'unit': 'meter',
+        'options': 'Indoor, Outdoor',
+        'description':
+            'Cetak banner ukuran besar untuk promosi toko atau event.',
+        'isActive': 1,
+        'imageUrl': bannerImageUrl
+      },
     ];
+    final serviceIds = <int>[];
     for (var s in services) {
-      await db.insert('services', s);
+      serviceIds.add(await db.insert('services', s));
     }
 
     // 3. Seed Dummy Branches
     final branches = [
       {
-        'name': 'Cabang Utama Dago', 
+        'name': 'Cabang Utama Dago',
         'address': 'Jl. Ir. H. Juanda No. 123, Bandung',
-        'latitude': -6.8915, 
+        'latitude': -6.8915,
         'longitude': 107.6107,
-        'isOpen': 1, 
-        'openHours': '08.00 – 22.00', 
+        'isOpen': 1,
+        'openHours': '08.00 - 22.00',
         'rating': 4.8
       },
       {
-        'name': 'Cabang Buah Batu', 
+        'name': 'Cabang Buah Batu',
         'address': 'Jl. Buah Batu No. 50, Bandung',
-        'latitude': -6.9388, 
+        'latitude': -6.9388,
         'longitude': 107.6253,
-        'isOpen': 1, 
-        'openHours': '09.00 – 21.00', 
+        'isOpen': 1,
+        'openHours': '09.00 - 21.00',
         'rating': 4.5
       },
       {
-        'name': 'Cabang Dipatiukur', 
+        'name': 'Cabang Dipatiukur',
         'address': 'Jl. Dipati Ukur No. 80, Bandung',
-        'latitude': -6.8906, 
+        'latitude': -6.8906,
         'longitude': 107.6171,
         'isOpen': 0, // Tutup
-        'openHours': '08.00 – 17.00', 
+        'openHours': '08.00 - 17.00',
         'rating': 4.2
       }
     ];
+    final branchIds = <int>[];
     for (var b in branches) {
-      await db.insert('branches', b);
+      branchIds.add(await db.insert('branches', b));
+    }
+
+    final serviceBranchMap = <int, List<int>>{
+      branchIds[0]: serviceIds,
+      branchIds[1]: [
+        serviceIds[1],
+        serviceIds[2],
+        serviceIds[3],
+        serviceIds[4]
+      ],
+      branchIds[2]: [serviceIds[0], serviceIds[3]],
+    };
+
+    for (final entry in serviceBranchMap.entries) {
+      for (final serviceId in entry.value) {
+        await db.insert('service_branches', {
+          'serviceId': serviceId,
+          'branchId': entry.key,
+        });
+      }
     }
   }
 
@@ -219,6 +311,64 @@ class DatabaseHelper {
     return UserModel.fromMap(result.first);
   }
 
+  Future<UserModel?> getUserByEmail(String email) async {
+    final db = await database;
+    final result =
+        await db.query('users', where: 'email = ?', whereArgs: [email]);
+    if (result.isEmpty) return null;
+    return UserModel.fromMap(result.first);
+  }
+
+  Future<UserModel> upsertLocalUserProfile({
+    required String name,
+    required String email,
+    required String phone,
+  }) async {
+    final db = await database;
+    final existing = await getUserByEmail(email);
+
+    if (existing != null) {
+      await db.update(
+        'users',
+        {
+          'name': name,
+          'email': email,
+          'phone': phone,
+          'password': existing.password,
+        },
+        where: 'id = ?',
+        whereArgs: [existing.id],
+      );
+
+      return UserModel(
+        id: existing.id,
+        name: name,
+        email: email,
+        password: existing.password,
+        phone: phone,
+      );
+    }
+
+    final id = await db.insert(
+      'users',
+      {
+        'name': name,
+        'email': email,
+        'password': '',
+        'phone': phone,
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+
+    return UserModel(
+      id: id,
+      name: name,
+      email: email,
+      password: '',
+      phone: phone,
+    );
+  }
+
   Future<bool> emailExists(String email) async {
     final db = await database;
     final result =
@@ -231,6 +381,33 @@ class DatabaseHelper {
     final result = await db.query('users', where: 'id = ?', whereArgs: [id]);
     if (result.isEmpty) return null;
     return UserModel.fromMap(result.first);
+  }
+
+  Future<void> setSessionValue(String key, String value) async {
+    final db = await database;
+    await db.insert(
+      'app_session',
+      {'key': key, 'value': value},
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<String?> getSessionValue(String key) async {
+    final db = await database;
+    final result = await db.query(
+      'app_session',
+      columns: ['value'],
+      where: 'key = ?',
+      whereArgs: [key],
+      limit: 1,
+    );
+    if (result.isEmpty) return null;
+    return result.first['value'] as String?;
+  }
+
+  Future<void> clearSessionValues() async {
+    final db = await database;
+    await db.delete('app_session');
   }
 
   // ══════════════════════════════════════════════════════════════════════════
@@ -250,8 +427,8 @@ class DatabaseHelper {
 
   Future<List<ServiceModel>> getActiveServices() async {
     final db = await database;
-    final result = await db
-        .query('services', where: 'isActive = ?', whereArgs: [1], orderBy: 'id DESC');
+    final result = await db.query('services',
+        where: 'isActive = ?', whereArgs: [1], orderBy: 'id DESC');
     return result.map((e) => ServiceModel.fromMap(e)).toList();
   }
 
@@ -303,8 +480,8 @@ class DatabaseHelper {
 
   Future<List<CartItemModel>> getCartItems(int userId) async {
     final db = await database;
-    final result = await db
-        .query('cart_items', where: 'userId = ?', whereArgs: [userId]);
+    final result =
+        await db.query('cart_items', where: 'userId = ?', whereArgs: [userId]);
     return result.map((e) => CartItemModel.fromMap(e)).toList();
   }
 
@@ -329,8 +506,7 @@ class DatabaseHelper {
   // ORDER CRUD
   // ══════════════════════════════════════════════════════════════════════════
 
-  Future<void> insertOrder(
-      OrderModel order, List<OrderItemModel> items) async {
+  Future<void> insertOrder(OrderModel order, List<OrderItemModel> items) async {
     final db = await database;
     await db.transaction((txn) async {
       await txn.insert('orders', order.toMap());
@@ -392,8 +568,7 @@ class DatabaseHelper {
   // SERVICE-BRANCH RELATIONSHIP
   // ══════════════════════════════════════════════════════════════════════════
 
-  Future<void> setServiceBranches(
-      int serviceId, List<int> branchIds) async {
+  Future<void> setServiceBranches(int serviceId, List<int> branchIds) async {
     final db = await database;
     await db.delete('service_branches',
         where: 'serviceId = ?', whereArgs: [serviceId]);
@@ -418,6 +593,7 @@ class DatabaseHelper {
       SELECT s.* FROM services s
       INNER JOIN service_branches sb ON s.id = sb.serviceId
       WHERE sb.branchId = ? AND s.isActive = 1
+      ORDER BY s.id DESC
     ''', [branchId]);
     return result.map((e) => ServiceModel.fromMap(e)).toList();
   }

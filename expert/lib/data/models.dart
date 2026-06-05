@@ -1,5 +1,5 @@
-/// Data models untuk Expert Printing App
-/// Semua model punya toMap() untuk insert ke DB dan fromMap() untuk baca dari DB.
+// Data models untuk Expert Printing App.
+// Semua model punya toMap() untuk insert ke DB dan fromMap() untuk baca dari DB.
 
 class UserModel {
   final int? id;
@@ -42,6 +42,7 @@ class ServiceModel {
   final String description;
   final bool isActive;
   final String icon; // icon name string
+  final String imageUrl;
 
   ServiceModel({
     this.id,
@@ -52,6 +53,7 @@ class ServiceModel {
     this.description = '',
     this.isActive = true,
     this.icon = 'print_outlined',
+    this.imageUrl = '',
   });
 
   List<String> get optionsList =>
@@ -66,6 +68,7 @@ class ServiceModel {
         'description': description,
         'isActive': isActive ? 1 : 0,
         'icon': icon,
+        'imageUrl': imageUrl,
       };
 
   factory ServiceModel.fromMap(Map<String, dynamic> map) => ServiceModel(
@@ -75,8 +78,9 @@ class ServiceModel {
         unit: map['unit'] ?? '',
         options: map['options'] ?? '',
         description: map['description'] ?? '',
-        isActive: (map['isActive'] ?? 1) == 1,
+        isActive: _boolFromMapValue(map['isActive'], fallback: true),
         icon: map['icon'] ?? 'print_outlined',
+        imageUrl: map['imageUrl'] ?? '',
       );
 
   ServiceModel copyWith({
@@ -88,6 +92,7 @@ class ServiceModel {
     String? description,
     bool? isActive,
     String? icon,
+    String? imageUrl,
   }) =>
       ServiceModel(
         id: id ?? this.id,
@@ -98,6 +103,7 @@ class ServiceModel {
         description: description ?? this.description,
         isActive: isActive ?? this.isActive,
         icon: icon ?? this.icon,
+        imageUrl: imageUrl ?? this.imageUrl,
       );
 }
 
@@ -118,7 +124,7 @@ class BranchModel {
     this.latitude = 0.0,
     this.longitude = 0.0,
     this.isOpen = true,
-    this.openHours = '08.00 – 20.00',
+    this.openHours = '08.00 - 20.00',
     this.rating = 0.0,
   });
 
@@ -139,10 +145,16 @@ class BranchModel {
         address: map['address'] ?? '',
         latitude: (map['latitude'] ?? 0.0).toDouble(),
         longitude: (map['longitude'] ?? 0.0).toDouble(),
-        isOpen: (map['isOpen'] ?? 1) == 1,
-        openHours: map['openHours'] ?? '08.00 – 20.00',
+        isOpen: _boolFromMapValue(map['isOpen'], fallback: true),
+        openHours: map['openHours'] ?? '08.00 - 20.00',
         rating: (map['rating'] ?? 0.0).toDouble(),
       );
+}
+
+bool _boolFromMapValue(dynamic value, {required bool fallback}) {
+  if (value is bool) return value;
+  if (value is num) return value != 0;
+  return fallback;
 }
 
 class CartItemModel {
@@ -153,6 +165,7 @@ class CartItemModel {
   final int quantity;
   final String size;
   final String? filePath;
+  final String? fileName;
   final int unitPrice;
   final int totalPrice;
 
@@ -164,6 +177,7 @@ class CartItemModel {
     required this.quantity,
     this.size = '',
     this.filePath,
+    this.fileName,
     required this.unitPrice,
     required this.totalPrice,
   });
@@ -176,6 +190,7 @@ class CartItemModel {
         'quantity': quantity,
         'size': size,
         'filePath': filePath,
+        'fileName': fileName,
         'unitPrice': unitPrice,
         'totalPrice': totalPrice,
       };
@@ -188,6 +203,7 @@ class CartItemModel {
         quantity: map['quantity'] ?? 1,
         size: map['size'] ?? '',
         filePath: map['filePath'],
+        fileName: map['fileName'],
         unitPrice: map['unitPrice'] ?? 0,
         totalPrice: map['totalPrice'] ?? 0,
       );
@@ -198,7 +214,7 @@ class OrderModel {
   final int userId;
   final int branchId;
   final String branchName;
-  final String status; // Pending, Sedang Dicetak, Siap Diambil
+  final String status; // Pending, Sedang Dicetak, Siap Diambil, Sudah Diambil
   final int totalPrice;
   final String createdAt;
 
@@ -241,6 +257,8 @@ class OrderItemModel {
   final int quantity;
   final String size;
   final String? filePath;
+  final String? fileName;
+  final String? fileUrl;
   final int price;
 
   OrderItemModel({
@@ -251,6 +269,8 @@ class OrderItemModel {
     required this.quantity,
     this.size = '',
     this.filePath,
+    this.fileName,
+    this.fileUrl,
     required this.price,
   });
 
@@ -262,6 +282,8 @@ class OrderItemModel {
         'quantity': quantity,
         'size': size,
         'filePath': filePath,
+        'fileName': fileName,
+        'fileUrl': fileUrl,
         'price': price,
       };
 
@@ -273,12 +295,15 @@ class OrderItemModel {
         quantity: map['quantity'] ?? 1,
         size: map['size'] ?? '',
         filePath: map['filePath'],
+        fileName: map['fileName'],
+        fileUrl: map['fileUrl'],
         price: map['price'] ?? 0,
       );
 }
 
 class NotificationModel {
   final int? id;
+  final String? firestoreId;
   final int userId;
   final String title;
   final String message;
@@ -287,6 +312,7 @@ class NotificationModel {
 
   NotificationModel({
     this.id,
+    this.firestoreId,
     required this.userId,
     required this.title,
     required this.message,
@@ -306,12 +332,25 @@ class NotificationModel {
   factory NotificationModel.fromMap(Map<String, dynamic> map) =>
       NotificationModel(
         id: map['id'],
+        firestoreId: map['firestoreId'],
         userId: map['userId'] ?? 0,
         title: map['title'] ?? '',
         message: map['message'] ?? '',
-        createdAt: map['createdAt'] ?? '',
-        isRead: (map['isRead'] ?? 0) == 1,
+        createdAt: _dateStringFromMapValue(map['createdAt']),
+        isRead: _boolFromMapValue(map['isRead'], fallback: false),
       );
+}
+
+String _dateStringFromMapValue(dynamic value) {
+  if (value == null) return DateTime.now().toIso8601String();
+  if (value is String) return value;
+  try {
+    final dynamic timestamp = value;
+    final DateTime date = timestamp.toDate();
+    return date.toIso8601String();
+  } catch (_) {
+    return value.toString();
+  }
 }
 
 /// Helper class: menyimpan session user yang sedang login
@@ -319,6 +358,9 @@ class SessionManager {
   static int? currentUserId;
   static String? currentUserName;
   static String? currentUserEmail;
+  static int? selectedBranchId;
+  static String? selectedBranchName;
+  static String? selectedBranchAddress;
 
   static void login(UserModel user) {
     currentUserId = user.id;
@@ -330,7 +372,20 @@ class SessionManager {
     currentUserId = null;
     currentUserName = null;
     currentUserEmail = null;
+    clearSelectedBranch();
   }
 
   static bool get isLoggedIn => currentUserId != null;
+
+  static void selectBranch(BranchModel branch) {
+    selectedBranchId = branch.id;
+    selectedBranchName = branch.name;
+    selectedBranchAddress = branch.address;
+  }
+
+  static void clearSelectedBranch() {
+    selectedBranchId = null;
+    selectedBranchName = null;
+    selectedBranchAddress = null;
+  }
 }

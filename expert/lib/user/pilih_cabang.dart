@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
 import '../data/database_helper.dart';
+import '../data/firestore_database_service.dart';
 import '../data/models.dart';
+import '../data/order_file_upload_service.dart';
 
 class PilihCabangScreen extends StatefulWidget {
   final List<CartItemModel> cartItems;
@@ -19,6 +21,8 @@ class PilihCabangScreen extends StatefulWidget {
 
 class _PilihCabangScreenState extends State<PilihCabangScreen> {
   final DatabaseHelper _db = DatabaseHelper();
+  final FirestoreDatabaseService _firestoreDb = FirestoreDatabaseService();
+  final OrderFileUploadService _uploadService = OrderFileUploadService();
   List<BranchModel> _branches = [];
   int? _selectedBranchId;
   bool _loading = true;
@@ -31,14 +35,21 @@ class _PilihCabangScreenState extends State<PilihCabangScreen> {
   }
 
   Future<void> _loadBranches() async {
-    final data = await _db.getAllBranches();
-    if (mounted) setState(() { _branches = data; _loading = false; });
+    final data = await _firestoreDb.getAllBranches();
+    if (mounted) {
+      setState(() {
+        _branches = data;
+        _loading = false;
+      });
+    }
   }
 
   Future<void> _checkout() async {
     if (_selectedBranchId == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Pilih cabang terlebih dahulu.'), backgroundColor: Colors.red),
+        const SnackBar(
+            content: Text('Pilih cabang terlebih dahulu.'),
+            backgroundColor: Colors.red),
       );
       return;
     }
@@ -46,10 +57,11 @@ class _PilihCabangScreenState extends State<PilihCabangScreen> {
     setState(() => _processing = true);
 
     try {
-      final selectedBranch = _branches.firstWhere((b) => b.id == _selectedBranchId);
+      final selectedBranch =
+          _branches.firstWhere((b) => b.id == _selectedBranchId);
 
       // Generate random order ID
-      final uuid = const Uuid();
+      const uuid = Uuid();
       final orderId = '#ORD-${uuid.v4().substring(0, 5).toUpperCase()}';
 
       // Create order
@@ -63,18 +75,33 @@ class _PilihCabangScreenState extends State<PilihCabangScreen> {
         createdAt: DateTime.now().toIso8601String(),
       );
 
-      // Create order items from cart items
-      final orderItems = widget.cartItems.map((cart) => OrderItemModel(
-        orderId: orderId,
-        serviceId: cart.serviceId,
-        serviceName: cart.serviceName,
-        quantity: cart.quantity,
-        size: cart.size,
-        filePath: cart.filePath,
-        price: cart.totalPrice,
-      )).toList();
+      final orderItems = <OrderItemModel>[];
+      for (var index = 0; index < widget.cartItems.length; index++) {
+        final cart = widget.cartItems[index];
+        final upload = await _uploadService.uploadOrderFile(
+          orderId: orderId,
+          itemIndex: index + 1,
+          filePath: cart.filePath,
+          fileName: cart.fileName,
+        );
+
+        orderItems.add(
+          OrderItemModel(
+            orderId: orderId,
+            serviceId: cart.serviceId,
+            serviceName: cart.serviceName,
+            quantity: cart.quantity,
+            size: cart.size,
+            filePath: cart.filePath,
+            fileName: upload?.fileName ?? cart.fileName,
+            fileUrl: upload?.downloadUrl,
+            price: cart.totalPrice,
+          ),
+        );
+      }
 
       // Insert order + items to DB
+      await _firestoreDb.insertOrder(order, orderItems);
       await _db.insertOrder(order, orderItems);
 
       // Delete checked out cart items
@@ -96,7 +123,8 @@ class _PilihCabangScreenState extends State<PilihCabangScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Gagal checkout: $e'), backgroundColor: Colors.red),
+          SnackBar(
+              content: Text('Gagal checkout: $e'), backgroundColor: Colors.red),
         );
       }
     } finally {
@@ -116,7 +144,9 @@ class _PilihCabangScreenState extends State<PilihCabangScreen> {
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _branches.isEmpty
-              ? const Center(child: Text('Belum ada cabang tersedia.', style: TextStyle(color: Colors.grey)))
+              ? const Center(
+                  child: Text('Belum ada cabang tersedia.',
+                      style: TextStyle(color: Colors.grey)))
               : Column(
                   children: [
                     Expanded(
@@ -131,28 +161,49 @@ class _PilihCabangScreenState extends State<PilihCabangScreen> {
                             decoration: BoxDecoration(
                               color: Colors.white,
                               borderRadius: BorderRadius.circular(12),
-                              border: Border.all(color: isSelected ? const Color(0xFF2E4CB9) : Colors.grey.shade200, width: isSelected ? 2 : 1),
+                              border: Border.all(
+                                  color: isSelected
+                                      ? const Color(0xFF2E4CB9)
+                                      : Colors.grey.shade200,
+                                  width: isSelected ? 2 : 1),
                             ),
                             child: RadioListTile<int>(
                               value: branch.id!,
                               groupValue: _selectedBranchId,
-                              onChanged: branch.isOpen ? (val) => setState(() => _selectedBranchId = val) : null,
-                              title: Text(branch.name, style: const TextStyle(fontWeight: FontWeight.bold)),
+                              onChanged: branch.isOpen
+                                  ? (val) =>
+                                      setState(() => _selectedBranchId = val)
+                                  : null,
+                              title: Text(branch.name,
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.bold)),
                               subtitle: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Text(branch.address, style: TextStyle(fontSize: 12, color: Colors.grey[600])),
+                                  Text(branch.address,
+                                      style: TextStyle(
+                                          fontSize: 12,
+                                          color: Colors.grey[600])),
                                   const SizedBox(height: 4),
                                   Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 8, vertical: 2),
                                     decoration: BoxDecoration(
-                                      color: branch.isOpen ? const Color(0xFFDCFCE7) : const Color(0xFFFFE4EE),
+                                      color: branch.isOpen
+                                          ? const Color(0xFFDCFCE7)
+                                          : const Color(0xFFFFE4EE),
                                       borderRadius: BorderRadius.circular(6),
                                     ),
                                     child: Text(
-                                      branch.isOpen ? 'Buka · ${branch.openHours}' : 'Tutup',
-                                      style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold,
-                                        color: branch.isOpen ? const Color(0xFF16A34A) : const Color(0xFFC0144A)),
+                                      branch.isOpen
+                                          ? 'Buka · ${branch.openHours}'
+                                          : 'Tutup',
+                                      style: TextStyle(
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.bold,
+                                          color: branch.isOpen
+                                              ? const Color(0xFF16A34A)
+                                              : const Color(0xFFC0144A)),
                                     ),
                                   ),
                                 ],
@@ -168,7 +219,12 @@ class _PilihCabangScreenState extends State<PilihCabangScreen> {
                       padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(
                         color: Colors.white,
-                        boxShadow: [BoxShadow(color: Colors.grey.shade200, blurRadius: 10, offset: const Offset(0, -4))],
+                        boxShadow: [
+                          BoxShadow(
+                              color: Colors.grey.shade200,
+                              blurRadius: 10,
+                              offset: const Offset(0, -4))
+                        ],
                       ),
                       child: Row(
                         children: [
@@ -176,8 +232,14 @@ class _PilihCabangScreenState extends State<PilihCabangScreen> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text('${widget.cartItems.length} item', style: TextStyle(fontSize: 12, color: Colors.grey[600])),
-                                Text('Rp ${widget.totalHarga}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Color(0xFF2E4CB9))),
+                                Text('${widget.cartItems.length} item',
+                                    style: TextStyle(
+                                        fontSize: 12, color: Colors.grey[600])),
+                                Text('Rp ${widget.totalHarga}',
+                                    style: const TextStyle(
+                                        fontSize: 20,
+                                        fontWeight: FontWeight.bold,
+                                        color: Color(0xFF2E4CB9))),
                               ],
                             ),
                           ),
@@ -188,11 +250,18 @@ class _PilihCabangScreenState extends State<PilihCabangScreen> {
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: const Color(0xFF2E4CB9),
                                 foregroundColor: Colors.white,
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12)),
                               ),
                               child: _processing
-                                  ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                                  : const Text('CHECKOUT', style: TextStyle(fontWeight: FontWeight.bold)),
+                                  ? const SizedBox(
+                                      height: 20,
+                                      width: 20,
+                                      child: CircularProgressIndicator(
+                                          color: Colors.white, strokeWidth: 2))
+                                  : const Text('CHECKOUT',
+                                      style: TextStyle(
+                                          fontWeight: FontWeight.bold)),
                             ),
                           ),
                         ],

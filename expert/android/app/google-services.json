@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "707119584712",
+    "project_id": "expertprinting-8359c",
+    "storage_bucket": "expertprinting-8359c.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:707119584712:android:55ff602b2423ad343c9cfd",
+        "android_client_info": {
+          "package_name": "com.example.expert"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "707119584712-kb2ppc5984oiq2oa7i8j7ktfs3e3dk7b.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.example.expert",
+            "certificate_hash": "8f2423f626192c0c78082edc034604422946c5b4"
+          }
+        },
+        {
+          "client_id": "707119584712-p8qh3aapa6r91t8ghhsi2c40oesrs0ka.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyApDzHfEvB8-lkZ7NbXrFr7MEvN2sUssjQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "707119584712-p8qh3aapa6r91t8ghhsi2c40oesrs0ka.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

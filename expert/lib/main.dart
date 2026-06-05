@@ -1,8 +1,19 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
 import 'auth/splash_screen.dart';
+import 'data/supabase_storage_config.dart';
 
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
 
-void main() {
+  if (SupabaseStorageConfig.isConfigured) {
+    await Supabase.initialize(
+      url: SupabaseStorageConfig.url,
+      publishableKey: SupabaseStorageConfig.key,
+    );
+  }
+
   runApp(const MyApp());
 }
 

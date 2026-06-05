@@ -1,11 +1,88 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'catalog_service.dart';
 import 'branch_management_page.dart';
 import 'order_management_page.dart';
 import '../auth/splash_screen.dart';
+import '../data/app_session_service.dart';
+import '../data/firestore_database_service.dart';
+import '../data/models.dart';
 
-class DashboardAdminPage extends StatelessWidget {
+class DashboardAdminPage extends StatefulWidget {
   const DashboardAdminPage({super.key});
+
+  @override
+  State<DashboardAdminPage> createState() => _DashboardAdminPageState();
+}
+
+class _DashboardAdminPageState extends State<DashboardAdminPage> {
+  static const Duration _notificationDuration = Duration(seconds: 2);
+
+  final FirestoreDatabaseService _db = FirestoreDatabaseService();
+  final AppSessionService _sessionService = AppSessionService();
+  final Set<String> _seenNotificationIds = {};
+  StreamSubscription<List<NotificationModel>>? _notificationSubscription;
+  bool _notificationListenerReady = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _listenForAdminNotifications();
+  }
+
+  @override
+  void dispose() {
+    _notificationSubscription?.cancel();
+    super.dispose();
+  }
+
+  void _listenForAdminNotifications() {
+    _notificationSubscription =
+        _db.watchUnreadAdminNotifications().listen((notifications) {
+      final freshNotifications = notifications.where((notification) {
+        final id = notification.firestoreId;
+        return id != null && !_seenNotificationIds.contains(id);
+      }).toList();
+
+      for (final notification in notifications) {
+        final id = notification.firestoreId;
+        if (id != null) _seenNotificationIds.add(id);
+      }
+
+      if (!_notificationListenerReady) {
+        _notificationListenerReady = true;
+      }
+
+      if (freshNotifications.isNotEmpty) {
+        _showOrderNotification(freshNotifications.first);
+      }
+    });
+  }
+
+  void _showOrderNotification(NotificationModel notification) {
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.clearSnackBars();
+    messenger.showSnackBar(
+      SnackBar(
+        duration: _notificationDuration,
+        content: Text('${notification.title}: ${notification.message}'),
+        backgroundColor: AppColors.primary,
+        action: SnackBarAction(
+          label: 'Lihat',
+          textColor: Colors.white,
+          onPressed: () {
+            messenger.hideCurrentSnackBar();
+            Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const OrderManagementPage()),
+            );
+          },
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -64,9 +141,13 @@ class DashboardAdminPage extends StatelessWidget {
                         width: double.infinity,
                         height: 48,
                         child: OutlinedButton.icon(
-                          onPressed: () {
-                            Navigator.pushAndRemoveUntil(
-                              context,
+                          onPressed: () async {
+                            final messenger = ScaffoldMessenger.of(context);
+                            final navigator = Navigator.of(context);
+                            messenger.clearSnackBars();
+                            await _sessionService.clear();
+                            if (!mounted) return;
+                            navigator.pushAndRemoveUntil(
                               MaterialPageRoute(
                                   builder: (_) => const SplashScreen()),
                               (route) => false,

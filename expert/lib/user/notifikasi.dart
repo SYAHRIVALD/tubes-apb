@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../data/database_helper.dart';
+import '../data/firestore_database_service.dart';
 import '../data/models.dart';
 
 class NotifikasiScreen extends StatefulWidget {
@@ -10,7 +10,7 @@ class NotifikasiScreen extends StatefulWidget {
 }
 
 class _NotifikasiScreenState extends State<NotifikasiScreen> {
-  final DatabaseHelper _db = DatabaseHelper();
+  final FirestoreDatabaseService _db = FirestoreDatabaseService();
   List<NotificationModel> _notifications = [];
   bool _loading = true;
 
@@ -22,13 +22,20 @@ class _NotifikasiScreenState extends State<NotifikasiScreen> {
 
   Future<void> _loadNotifications() async {
     if (SessionManager.currentUserId == null) return;
-    final data = await _db.getNotifications(SessionManager.currentUserId!);
-    if (mounted) setState(() { _notifications = data; _loading = false; });
+    final data =
+        await _db.getNotificationsForUser(SessionManager.currentUserId!);
+    if (mounted) {
+      setState(() {
+        _notifications = data;
+        _loading = false;
+      });
+    }
   }
 
   Future<void> _markAsRead(NotificationModel notif) async {
-    if (!notif.isRead) {
-      await _db.markNotificationAsRead(notif.id!);
+    final firestoreId = notif.firestoreId;
+    if (!notif.isRead && firestoreId != null) {
+      await _db.markNotificationAsRead(firestoreId);
       _loadNotifications();
     }
   }
@@ -60,7 +67,9 @@ class _NotifikasiScreenState extends State<NotifikasiScreen> {
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _notifications.isEmpty
-              ? const Center(child: Text('Belum ada notifikasi.', style: TextStyle(color: Colors.grey)))
+              ? const Center(
+                  child: Text('Belum ada notifikasi.',
+                      style: TextStyle(color: Colors.grey)))
               : RefreshIndicator(
                   onRefresh: _loadNotifications,
                   child: ListView.builder(
@@ -74,24 +83,33 @@ class _NotifikasiScreenState extends State<NotifikasiScreen> {
                           margin: const EdgeInsets.only(bottom: 12),
                           padding: const EdgeInsets.all(16),
                           decoration: BoxDecoration(
-                            color: notif.isRead ? Colors.white : Colors.blue.shade50,
+                            color: notif.isRead
+                                ? Colors.white
+                                : Colors.blue.shade50,
                             borderRadius: BorderRadius.circular(12),
                             border: Border.all(
-                              color: notif.isRead ? Colors.grey.shade200 : const Color(0xFF2E4CB9).withAlpha(50),
+                              color: notif.isRead
+                                  ? Colors.grey.shade200
+                                  : const Color(0xFF2E4CB9).withAlpha(50),
                             ),
                           ),
                           child: Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Container(
-                                width: 40, height: 40,
+                                width: 40,
+                                height: 40,
                                 decoration: BoxDecoration(
-                                  color: notif.isRead ? Colors.grey.shade100 : const Color(0xFF2E4CB9).withAlpha(20),
+                                  color: notif.isRead
+                                      ? Colors.grey.shade100
+                                      : const Color(0xFF2E4CB9).withAlpha(20),
                                   borderRadius: BorderRadius.circular(10),
                                 ),
                                 child: Icon(
                                   Icons.notifications,
-                                  color: notif.isRead ? Colors.grey : const Color(0xFF2E4CB9),
+                                  color: notif.isRead
+                                      ? Colors.grey
+                                      : const Color(0xFF2E4CB9),
                                   size: 20,
                                 ),
                               ),
@@ -100,21 +118,33 @@ class _NotifikasiScreenState extends State<NotifikasiScreen> {
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Text(notif.title, style: TextStyle(
-                                      fontWeight: notif.isRead ? FontWeight.w500 : FontWeight.bold,
-                                      fontSize: 14,
-                                    )),
+                                    Text(notif.title,
+                                        style: TextStyle(
+                                          fontWeight: notif.isRead
+                                              ? FontWeight.w500
+                                              : FontWeight.bold,
+                                          fontSize: 14,
+                                        )),
                                     const SizedBox(height: 4),
-                                    Text(notif.message, style: TextStyle(fontSize: 12, color: Colors.grey[600])),
+                                    Text(notif.message,
+                                        style: TextStyle(
+                                            fontSize: 12,
+                                            color: Colors.grey[600])),
                                     const SizedBox(height: 6),
-                                    Text(_formatDate(notif.createdAt), style: TextStyle(fontSize: 11, color: Colors.grey[400])),
+                                    Text(_formatDate(notif.createdAt),
+                                        style: TextStyle(
+                                            fontSize: 11,
+                                            color: Colors.grey[400])),
                                   ],
                                 ),
                               ),
                               if (!notif.isRead)
                                 Container(
-                                  width: 8, height: 8,
-                                  decoration: const BoxDecoration(color: Color(0xFF2E4CB9), shape: BoxShape.circle),
+                                  width: 8,
+                                  height: 8,
+                                  decoration: const BoxDecoration(
+                                      color: Color(0xFF2E4CB9),
+                                      shape: BoxShape.circle),
                                 ),
                             ],
                           ),
