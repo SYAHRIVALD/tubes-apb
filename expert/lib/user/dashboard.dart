@@ -69,7 +69,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   void _listenForOrderNotifications() {
     final userId = SessionManager.currentUserId;
-    if (userId == null) return;
+    final userUid = SessionManager.currentUserUid;
+    if (userId == null || userUid == null || userUid.isEmpty) return;
 
     _notificationSubscription =
         _db.watchUnreadUserNotifications(userId).listen((notifications) {

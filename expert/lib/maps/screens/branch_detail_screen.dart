@@ -36,7 +36,8 @@ class _BranchDetailScreenState extends State<BranchDetailScreen> {
         point: LatLng(widget.branch.latitude, widget.branch.longitude),
         width: 44,
         height: 44,
-        child: const Icon(Icons.location_on, size: 42, color: Color(0xFF2E4CB9)),
+        child:
+            const Icon(Icons.location_on, size: 42, color: Color(0xFF2E4CB9)),
       ),
     ];
 
@@ -115,7 +116,8 @@ class _BranchDetailScreenState extends State<BranchDetailScreen> {
     final branchId = int.tryParse(widget.branch.id);
     if (branchId == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Cabang ini belum bisa dipakai untuk pesanan')),
+        const SnackBar(
+            content: Text('Cabang ini belum bisa dipakai untuk pesanan')),
       );
       return;
     }
@@ -129,7 +131,6 @@ class _BranchDetailScreenState extends State<BranchDetailScreen> {
         longitude: widget.branch.longitude,
         isOpen: widget.branch.isOpen,
         openHours: widget.branch.openHours,
-        rating: widget.branch.rating,
       ),
     );
 
@@ -163,12 +164,14 @@ class _BranchDetailScreenState extends State<BranchDetailScreen> {
                       TileLayer(
                         urlTemplate: mapTileUrl,
                         userAgentPackageName: mapUserAgent,
-                        errorTileCallback: (tile, error, stackTrace) => _handleTileError(error),
+                        errorTileCallback: (tile, error, stackTrace) =>
+                            _handleTileError(error),
                       ),
                     MarkerLayer(markers: _markers),
                   ],
                 ),
-                if (_tilesUnavailable) MapTileErrorOverlay(onRetry: _retryTiles),
+                if (_tilesUnavailable)
+                  MapTileErrorOverlay(onRetry: _retryTiles),
                 Positioned(
                   top: 44,
                   left: 12,
@@ -191,7 +194,8 @@ class _BranchDetailScreenState extends State<BranchDetailScreen> {
                     top: 44,
                     right: 12,
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 6),
                       decoration: BoxDecoration(
                         color: Colors.white,
                         borderRadius: BorderRadius.circular(8),
@@ -234,12 +238,14 @@ class _BranchDetailScreenState extends State<BranchDetailScreen> {
                       children: [
                         Text(
                           branch.name,
-                          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+                          style: const TextStyle(
+                              fontSize: 17, fontWeight: FontWeight.bold),
                         ),
                         const SizedBox(height: 4),
                         Text(
                           branch.address,
-                          style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+                          style:
+                              TextStyle(fontSize: 12, color: Colors.grey[600]),
                         ),
                         const SizedBox(height: 10),
                         Wrap(
@@ -247,19 +253,20 @@ class _BranchDetailScreenState extends State<BranchDetailScreen> {
                           runSpacing: 6,
                           children: [
                             _Chip(
-                              label: branch.isOpen ? 'Buka - ${branch.openHours}' : 'Tutup',
-                              color: branch.isOpen ? const Color(0xFFDCFCE7) : const Color(0xFFFFE4EE),
-                              textColor: branch.isOpen ? const Color(0xFF16A34A) : const Color(0xFFC0144A),
+                              label: branch.isOpen
+                                  ? 'Buka - ${branch.openHours}'
+                                  : 'Tutup',
+                              color: branch.isOpen
+                                  ? const Color(0xFFDCFCE7)
+                                  : const Color(0xFFFFE4EE),
+                              textColor: branch.isOpen
+                                  ? const Color(0xFF16A34A)
+                                  : const Color(0xFFC0144A),
                             ),
                             _Chip(
                               label: _getDistanceText(),
                               color: const Color(0xFFE8EAFF),
                               textColor: const Color(0xFF2A38A0),
-                            ),
-                            _Chip(
-                              label: 'Rating ${branch.rating}',
-                              color: const Color(0xFFFEF9C3),
-                              textColor: const Color(0xFFA16207),
                             ),
                           ],
                         ),
@@ -277,13 +284,15 @@ class _BranchDetailScreenState extends State<BranchDetailScreen> {
                             icon: const Icon(Icons.navigation, size: 16),
                             label: const Text(
                               'Navigasi',
-                              style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                              style: TextStyle(
+                                  fontSize: 13, fontWeight: FontWeight.bold),
                             ),
                             style: ElevatedButton.styleFrom(
                               backgroundColor: const Color(0xFF3B4BC8),
                               foregroundColor: Colors.white,
                               padding: const EdgeInsets.symmetric(vertical: 12),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                              shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(8)),
                               elevation: 0,
                             ),
                           ),
@@ -291,17 +300,21 @@ class _BranchDetailScreenState extends State<BranchDetailScreen> {
                         const SizedBox(width: 8),
                         Expanded(
                           child: OutlinedButton.icon(
-                            onPressed: branch.isOpen ? _selectBranchForOrder : null,
-                            icon: const Icon(Icons.shopping_cart_outlined, size: 16),
+                            onPressed:
+                                branch.isOpen ? _selectBranchForOrder : null,
+                            icon: const Icon(Icons.shopping_cart_outlined,
+                                size: 16),
                             label: const Text(
                               'Pesan di sini',
-                              style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                              style: TextStyle(
+                                  fontSize: 13, fontWeight: FontWeight.bold),
                             ),
                             style: OutlinedButton.styleFrom(
                               foregroundColor: const Color(0xFF1A1A1A),
                               side: BorderSide(color: Colors.grey.shade300),
                               padding: const EdgeInsets.symmetric(vertical: 12),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                              shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(8)),
                             ),
                           ),
                         ),
@@ -313,13 +326,17 @@ class _BranchDetailScreenState extends State<BranchDetailScreen> {
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     child: Text(
                       'Layanan tersedia',
-                      style: TextStyle(fontSize: 11, color: Colors.grey[500], fontWeight: FontWeight.w500),
+                      style: TextStyle(
+                          fontSize: 11,
+                          color: Colors.grey[500],
+                          fontWeight: FontWeight.w500),
                     ),
                   ),
                   const SizedBox(height: 6),
                   if (branch.services.isEmpty)
                     Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 16, vertical: 12),
                       child: Text(
                         'Belum ada layanan di cabang ini.',
                         style: TextStyle(fontSize: 12, color: Colors.grey[600]),
@@ -328,9 +345,11 @@ class _BranchDetailScreenState extends State<BranchDetailScreen> {
                   else
                     ...branch.services.map(
                       (svc) => Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 16, vertical: 10),
                         decoration: BoxDecoration(
-                          border: Border(top: BorderSide(color: Colors.grey.shade100)),
+                          border: Border(
+                              top: BorderSide(color: Colors.grey.shade100)),
                         ),
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -388,7 +407,8 @@ class _Chip extends StatelessWidget {
       ),
       child: Text(
         label,
-        style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: textColor),
+        style: TextStyle(
+            fontSize: 10, fontWeight: FontWeight.bold, color: textColor),
       ),
     );
   }

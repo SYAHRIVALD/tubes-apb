@@ -498,8 +498,7 @@ class _OrderItemRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fileLabel =
-        item.fileName ?? item.filePath?.split('/').last ?? 'File upload';
+    final fileLabel = item.displayFileName;
 
     return Container(
       margin: const EdgeInsets.only(bottom: 8),

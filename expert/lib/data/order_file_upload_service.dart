@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'order_file_rules.dart';
 import 'supabase_storage_config.dart';
 
 class OrderFileUploadException implements Exception {
@@ -37,12 +38,19 @@ class OrderFileUploadService {
     required String? filePath,
     required String? fileName,
   }) async {
-    if (!SupabaseStorageConfig.isConfigured) return null;
     if (filePath == null || filePath.trim().isEmpty) return null;
 
-    final file = File(filePath);
-    if (!await file.exists()) return null;
+    final validationError = await OrderFileRules.validateLocalFile(
+      filePath: filePath,
+      fileName: fileName,
+    );
+    if (validationError != null) {
+      throw OrderFileUploadException(validationError);
+    }
 
+    if (!SupabaseStorageConfig.isConfigured) return null;
+
+    final file = File(filePath);
     final resolvedFileName =
         _sanitizeFileName(fileName ?? _fileNameFromPath(filePath));
     final safeOrderId = _sanitizePathSegment(orderId);
@@ -106,9 +114,8 @@ class OrderFileUploadService {
     if (name.endsWith('.docx')) {
       return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
     }
-    if (name.endsWith('.xls')) return 'application/vnd.ms-excel';
-    if (name.endsWith('.xlsx')) {
-      return 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+    if (name.endsWith('.pptx')) {
+      return 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
     }
     return 'application/octet-stream';
   }

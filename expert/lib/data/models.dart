@@ -3,6 +3,7 @@
 
 class UserModel {
   final int? id;
+  final String? firebaseUid;
   final String name;
   final String email;
   final String password;
@@ -10,6 +11,7 @@ class UserModel {
 
   UserModel({
     this.id,
+    this.firebaseUid,
     required this.name,
     required this.email,
     required this.password,
@@ -18,6 +20,7 @@ class UserModel {
 
   Map<String, dynamic> toMap() => {
         'id': id,
+        'firebaseUid': firebaseUid,
         'name': name,
         'email': email,
         'password': password,
@@ -26,6 +29,7 @@ class UserModel {
 
   factory UserModel.fromMap(Map<String, dynamic> map) => UserModel(
         id: map['id'],
+        firebaseUid: map['firebaseUid'] ?? map['uid'],
         name: map['name'] ?? '',
         email: map['email'] ?? '',
         password: map['password'] ?? '',
@@ -212,6 +216,7 @@ class CartItemModel {
 class OrderModel {
   final String orderId;
   final int userId;
+  final String? ownerUid;
   final int branchId;
   final String branchName;
   final String status; // Pending, Sedang Dicetak, Siap Diambil, Sudah Diambil
@@ -221,6 +226,7 @@ class OrderModel {
   OrderModel({
     required this.orderId,
     required this.userId,
+    this.ownerUid,
     required this.branchId,
     this.branchName = '',
     this.status = 'Pending',
@@ -231,6 +237,7 @@ class OrderModel {
   Map<String, dynamic> toMap() => {
         'orderId': orderId,
         'userId': userId,
+        'ownerUid': ownerUid,
         'branchId': branchId,
         'branchName': branchName,
         'status': status,
@@ -241,6 +248,7 @@ class OrderModel {
   factory OrderModel.fromMap(Map<String, dynamic> map) => OrderModel(
         orderId: map['orderId'] ?? '',
         userId: map['userId'] ?? 0,
+        ownerUid: map['ownerUid'] ?? map['uid'],
         branchId: map['branchId'] ?? 0,
         branchName: map['branchName'] ?? '',
         status: map['status'] ?? 'Pending',
@@ -287,6 +295,28 @@ class OrderItemModel {
         'price': price,
       };
 
+  String get displayFileName {
+    final explicitName = fileName?.trim();
+    if (explicitName != null && explicitName.isNotEmpty) return explicitName;
+
+    final localPath = filePath?.trim();
+    if (localPath != null && localPath.isNotEmpty) {
+      return localPath.split(RegExp(r'[\\/]')).last;
+    }
+
+    final remoteUrl = fileUrl?.trim();
+    if (remoteUrl != null && remoteUrl.isNotEmpty) {
+      final uri = Uri.tryParse(remoteUrl);
+      final lastSegment =
+          uri?.pathSegments.isNotEmpty == true ? uri!.pathSegments.last : null;
+      if (lastSegment != null && lastSegment.isNotEmpty) {
+        return Uri.decodeComponent(lastSegment);
+      }
+    }
+
+    return 'File upload';
+  }
+
   factory OrderItemModel.fromMap(Map<String, dynamic> map) => OrderItemModel(
         id: map['id'],
         orderId: map['orderId'] ?? '',
@@ -304,6 +334,7 @@ class OrderItemModel {
 class NotificationModel {
   final int? id;
   final String? firestoreId;
+  final String? targetUid;
   final int userId;
   final String title;
   final String message;
@@ -313,6 +344,7 @@ class NotificationModel {
   NotificationModel({
     this.id,
     this.firestoreId,
+    this.targetUid,
     required this.userId,
     required this.title,
     required this.message,
@@ -322,6 +354,7 @@ class NotificationModel {
 
   Map<String, dynamic> toMap() => {
         'id': id,
+        'targetUid': targetUid,
         'userId': userId,
         'title': title,
         'message': message,
@@ -333,6 +366,7 @@ class NotificationModel {
       NotificationModel(
         id: map['id'],
         firestoreId: map['firestoreId'],
+        targetUid: map['targetUid'] ?? map['uid'],
         userId: map['userId'] ?? 0,
         title: map['title'] ?? '',
         message: map['message'] ?? '',
@@ -356,6 +390,7 @@ String _dateStringFromMapValue(dynamic value) {
 /// Helper class: menyimpan session user yang sedang login
 class SessionManager {
   static int? currentUserId;
+  static String? currentUserUid;
   static String? currentUserName;
   static String? currentUserEmail;
   static int? selectedBranchId;
@@ -364,12 +399,21 @@ class SessionManager {
 
   static void login(UserModel user) {
     currentUserId = user.id;
+    currentUserUid = user.firebaseUid;
+    currentUserName = user.name;
+    currentUserEmail = user.email;
+  }
+
+  static void updateProfile(UserModel user) {
+    currentUserId = user.id;
+    currentUserUid = user.firebaseUid;
     currentUserName = user.name;
     currentUserEmail = user.email;
   }
 
   static void logout() {
     currentUserId = null;
+    currentUserUid = null;
     currentUserName = null;
     currentUserEmail = null;
     clearSelectedBranch();

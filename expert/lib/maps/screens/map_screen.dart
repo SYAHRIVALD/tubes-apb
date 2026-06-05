@@ -263,7 +263,6 @@ class _MapScreenState extends State<MapScreen> {
       longitude: branch.longitude,
       isOpen: branch.isOpen,
       openHours: branch.openHours,
-      rating: branch.rating,
       services: services
           .map(
             (service) => BranchService(

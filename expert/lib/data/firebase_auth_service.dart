@@ -28,6 +28,8 @@ class FirebaseAuthService {
   final DatabaseHelper _database;
   static Future<void>? _googleSignInInit;
 
+  String? get currentUserUid => _auth.currentUser?.uid;
+
   Future<void> _ensureGoogleSignInReady() {
     return _googleSignInInit ??= GoogleSignIn.instance.initialize();
   }
@@ -121,6 +123,7 @@ class FirebaseAuthService {
       }, SetOptions(merge: true));
 
       final localUser = await _database.upsertLocalUserProfile(
+        firebaseUid: firebaseUser.uid,
         name: name,
         email: email,
         phone: phone,
@@ -151,6 +154,43 @@ class FirebaseAuthService {
     return _loadUserProfile(firebaseUser);
   }
 
+  Future<UserModel> updateProfile({
+    required String name,
+    required String phone,
+  }) async {
+    final firebaseUser = _auth.currentUser;
+    if (firebaseUser == null) {
+      throw const AuthFailure('Sesi login tidak aktif. Silakan login ulang.');
+    }
+
+    final normalizedName = name.trim();
+    final normalizedPhone = phone.trim();
+    if (normalizedName.isEmpty) {
+      throw const AuthFailure('Nama tidak boleh kosong.');
+    }
+
+    try {
+      await firebaseUser.updateDisplayName(normalizedName);
+      await _firestore.collection('users').doc(firebaseUser.uid).set({
+        'uid': firebaseUser.uid,
+        'name': normalizedName,
+        'email': firebaseUser.email ?? '',
+        'phone': normalizedPhone,
+        'role': 'user',
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+
+      return _database.upsertLocalUserProfile(
+        firebaseUid: firebaseUser.uid,
+        name: normalizedName,
+        email: firebaseUser.email ?? '',
+        phone: normalizedPhone,
+      );
+    } on FirebaseException catch (_) {
+      throw const AuthFailure('Profil gagal disimpan ke Firebase.');
+    }
+  }
+
   Future<UserModel> _loadUserProfile(User firebaseUser) async {
     final docRef = _firestore.collection('users').doc(firebaseUser.uid);
     final snapshot = await docRef.get();
@@ -175,6 +215,7 @@ class FirebaseAuthService {
     }
 
     return _database.upsertLocalUserProfile(
+      firebaseUid: firebaseUser.uid,
       name: name,
       email: email,
       phone: phone,

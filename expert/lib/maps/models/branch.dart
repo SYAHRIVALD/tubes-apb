@@ -6,7 +6,6 @@ class Branch {
   final double longitude;
   final bool isOpen;
   final String openHours;
-  final double rating;
   final List<BranchService> services;
 
   Branch({
@@ -17,7 +16,6 @@ class Branch {
     required this.longitude,
     required this.isOpen,
     required this.openHours,
-    required this.rating,
     required this.services,
   });
 
@@ -32,7 +30,6 @@ class Branch {
         longitude: 107.6107,
         isOpen: true,
         openHours: '08.00 – 20.00',
-        rating: 4.8,
         services: [
           BranchService(name: 'Print Dokumen A4', price: 'Rp 500/lembar'),
           BranchService(name: 'Fotokopi', price: 'Rp 300/lembar'),
@@ -48,7 +45,6 @@ class Branch {
         longitude: 107.6437,
         isOpen: true,
         openHours: '08.00 – 20.00',
-        rating: 4.5,
         services: [
           BranchService(name: 'Print Dokumen A4', price: 'Rp 500/lembar'),
           BranchService(name: 'Fotokopi', price: 'Rp 300/lembar'),
@@ -63,7 +59,6 @@ class Branch {
         longitude: 107.5424,
         isOpen: false,
         openHours: '08.00 – 20.00',
-        rating: 4.3,
         services: [
           BranchService(name: 'Print Dokumen A4', price: 'Rp 500/lembar'),
           BranchService(name: 'Fotokopi', price: 'Rp 300/lembar'),

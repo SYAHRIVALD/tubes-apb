@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
 import 'models.dart';
 
@@ -15,8 +16,11 @@ class ServicePageResult {
 }
 
 class FirestoreDatabaseService {
-  FirestoreDatabaseService({FirebaseFirestore? firestore})
-      : _firestore = firestore ?? FirebaseFirestore.instance;
+  FirestoreDatabaseService({
+    FirebaseFirestore? firestore,
+    FirebaseAuth? auth,
+  })  : _firestore = firestore ?? FirebaseFirestore.instance,
+        _auth = auth ?? FirebaseAuth.instance;
 
   static const String statusPending = 'Pending';
   static const String statusPrinting = 'Sedang Dicetak';
@@ -24,6 +28,7 @@ class FirestoreDatabaseService {
   static const String statusPickedUp = 'Sudah Diambil';
 
   final FirebaseFirestore _firestore;
+  final FirebaseAuth _auth;
 
   CollectionReference<Map<String, dynamic>> get _branches =>
       _firestore.collection('branches');
@@ -33,6 +38,9 @@ class FirestoreDatabaseService {
       _firestore.collection('orders');
   CollectionReference<Map<String, dynamic>> get _notifications =>
       _firestore.collection('notifications');
+
+  String? get _currentUserUid =>
+      SessionManager.currentUserUid ?? _auth.currentUser?.uid;
 
   Future<List<BranchModel>> getAllBranches() async {
     final snapshot = await _branches.orderBy('id', descending: false).get();
@@ -160,12 +168,17 @@ class FirestoreDatabaseService {
   }
 
   Future<void> insertOrder(OrderModel order, List<OrderItemModel> items) async {
+    final ownerUid = order.ownerUid ?? _currentUserUid;
     await _orders.doc(order.orderId).set({
       ...order.toMap(),
+      'ownerUid': ownerUid,
       'items': items.map(_orderItemToFirestoreMap).toList(),
       'updatedAt': FieldValue.serverTimestamp(),
     }, SetOptions(merge: true));
-    await createAdminOrderNotification(order);
+    await createAdminOrderNotification(OrderModel.fromMap({
+      ...order.toMap(),
+      'ownerUid': ownerUid,
+    }));
   }
 
   Future<List<OrderModel>> getAllOrders() async {
@@ -174,7 +187,10 @@ class FirestoreDatabaseService {
   }
 
   Future<List<OrderModel>> getOrdersByUser(int userId) async {
-    final snapshot = await _orders.where('userId', isEqualTo: userId).get();
+    final userUid = _currentUserUid;
+    final snapshot = userUid == null || userUid.isEmpty
+        ? await _orders.where('userId', isEqualTo: userId).get()
+        : await _orders.where('ownerUid', isEqualTo: userUid).get();
     final orders =
         snapshot.docs.map((doc) => OrderModel.fromMap(doc.data())).toList();
     orders.sort((a, b) => b.createdAt.compareTo(a.createdAt));
@@ -217,13 +233,10 @@ class FirestoreDatabaseService {
             'Pesanan hanya bisa ditandai sudah diambil setelah siap diambil.');
       }
 
-      transaction.set(
-          orderRef,
-          {
-            'status': newStatus,
-            'updatedAt': FieldValue.serverTimestamp(),
-          },
-          SetOptions(merge: true));
+      transaction.update(orderRef, {
+        'status': newStatus,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
 
       updatedOrder = OrderModel.fromMap({
         ...data,
@@ -265,6 +278,7 @@ class FirestoreDatabaseService {
     final notificationId = _userOrderReadyNotificationId(order);
     await _notifications.doc(notificationId).set({
       'targetRole': 'user',
+      'targetUid': order.ownerUid,
       'targetUserId': order.userId,
       'userId': order.userId,
       'orderId': order.orderId,
@@ -278,8 +292,10 @@ class FirestoreDatabaseService {
   }
 
   Future<List<NotificationModel>> getNotificationsForUser(int userId) async {
-    final snapshot =
-        await _notifications.where('targetUserId', isEqualTo: userId).get();
+    final userUid = _currentUserUid;
+    final snapshot = userUid == null || userUid.isEmpty
+        ? await _notifications.where('targetUserId', isEqualTo: userId).get()
+        : await _notifications.where('targetUid', isEqualTo: userUid).get();
     final notifications = <NotificationModel>[];
     for (final doc in snapshot.docs) {
       final stillRelevant = await _isNotificationStillRelevant(doc.data());
@@ -294,10 +310,12 @@ class FirestoreDatabaseService {
   }
 
   Stream<List<NotificationModel>> watchUnreadUserNotifications(int userId) {
-    return _notifications
-        .where('targetUserId', isEqualTo: userId)
-        .snapshots()
-        .asyncMap((snapshot) async {
+    final userUid = _currentUserUid;
+    final query = userUid == null || userUid.isEmpty
+        ? _notifications.where('targetUserId', isEqualTo: userId)
+        : _notifications.where('targetUid', isEqualTo: userUid);
+
+    return query.snapshots().asyncMap((snapshot) async {
       final notifications = <NotificationModel>[];
       for (final doc in snapshot.docs) {
         final notification = _notificationFromFirestoreDoc(doc);
@@ -393,6 +411,7 @@ class FirestoreDatabaseService {
     return NotificationModel.fromMap({
       ...doc.data(),
       'firestoreId': doc.id,
+      'targetUid': doc.data()['targetUid'],
       'userId': doc.data()['targetUserId'] ?? 0,
     });
   }
@@ -406,6 +425,9 @@ class FirestoreDatabaseService {
   }
 
   String _userOrderReadyNotificationId(OrderModel order) {
-    return 'user_${order.userId}_order_ready_${_safeDocId(order.orderId)}';
+    final ownerKey = order.ownerUid?.trim().isNotEmpty == true
+        ? order.ownerUid!
+        : order.userId.toString();
+    return 'user_${_safeDocId(ownerKey)}_order_ready_${_safeDocId(order.orderId)}';
   }
 }

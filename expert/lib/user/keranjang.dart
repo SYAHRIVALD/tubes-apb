@@ -98,11 +98,19 @@ class _KeranjangScreenState extends State<KeranjangScreen> {
     setState(() => _checkingOut = true);
 
     try {
+      final ownerUid = SessionManager.currentUserUid;
+      if (ownerUid == null || ownerUid.isEmpty) {
+        throw StateError('Sesi akun tidak valid. Silakan login ulang.');
+      }
+
       const uuid = Uuid();
-      final orderId = '#ORD-${uuid.v4().substring(0, 5).toUpperCase()}';
+      final orderCode =
+          uuid.v4().replaceAll('-', '').substring(0, 8).toUpperCase();
+      final orderId = '#ORD-$orderCode';
       final order = OrderModel(
         orderId: orderId,
         userId: SessionManager.currentUserId!,
+        ownerUid: ownerUid,
         branchId: branchId,
         branchName: branchName,
         status: 'Pending',
@@ -227,7 +235,7 @@ class _KeranjangScreenState extends State<KeranjangScreen> {
                                               color: Colors.grey[600])),
                                       if (item.filePath != null)
                                         Text(
-                                            'File: ${item.fileName ?? item.filePath!.split('/').last}',
+                                            'File: ${item.fileName ?? item.filePath!.split(RegExp(r'[\\/]')).last}',
                                             style: TextStyle(
                                                 fontSize: 11,
                                                 color: Colors.grey[500]),

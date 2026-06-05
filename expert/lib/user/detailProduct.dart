@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
 import '../data/database_helper.dart';
 import '../data/models.dart';
+import '../data/order_file_rules.dart';
 import 'product_image.dart';
 
 class DetailProductScreen extends StatefulWidget {
@@ -29,13 +30,40 @@ class _DetailProductScreenState extends State<DetailProductScreen> {
   }
 
   Future<void> _pickFile() async {
-    final result = await FilePicker.platform.pickFiles();
-    if (result != null && result.files.single.path != null) {
-      setState(() {
-        _filePath = result.files.single.path;
-        _fileName = result.files.single.name;
-      });
+    final result = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: OrderFileRules.allowedExtensions,
+    );
+    if (result == null) return;
+
+    final pickedFile = result.files.single;
+    final path = pickedFile.path;
+    if (path == null) {
+      _showFileError('File tidak bisa diakses. Pilih ulang file.');
+      return;
     }
+
+    final validationError = await OrderFileRules.validateLocalFile(
+      filePath: path,
+      fileName: pickedFile.name,
+      fileSizeBytes: pickedFile.size,
+    );
+    if (validationError != null) {
+      _showFileError(validationError);
+      return;
+    }
+
+    setState(() {
+      _filePath = path;
+      _fileName = pickedFile.name;
+    });
+  }
+
+  void _showFileError(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message), backgroundColor: Colors.red),
+    );
   }
 
   Future<void> _addToCart() async {
@@ -147,6 +175,11 @@ class _DetailProductScreenState extends State<DetailProductScreen> {
             // Upload File
             const Text('Upload File',
                 style: TextStyle(fontWeight: FontWeight.w600)),
+            const SizedBox(height: 4),
+            Text(
+              'Format: ${OrderFileRules.allowedExtensionsLabel}. Maks ${OrderFileRules.maxFileSizeLabel}.',
+              style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+            ),
             const SizedBox(height: 8),
             InkWell(
               onTap: _pickFile,

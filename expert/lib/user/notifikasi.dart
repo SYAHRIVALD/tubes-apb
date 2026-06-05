@@ -21,9 +21,19 @@ class _NotifikasiScreenState extends State<NotifikasiScreen> {
   }
 
   Future<void> _loadNotifications() async {
-    if (SessionManager.currentUserId == null) return;
-    final data =
-        await _db.getNotificationsForUser(SessionManager.currentUserId!);
+    final userId = SessionManager.currentUserId;
+    final userUid = SessionManager.currentUserUid;
+    if (userId == null || userUid == null || userUid.isEmpty) {
+      if (mounted) {
+        setState(() {
+          _notifications = [];
+          _loading = false;
+        });
+      }
+      return;
+    }
+
+    final data = await _db.getNotificationsForUser(userId);
     if (mounted) {
       setState(() {
         _notifications = data;

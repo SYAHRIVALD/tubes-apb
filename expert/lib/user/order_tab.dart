@@ -31,8 +31,19 @@ class _OrderTabState extends State<OrderTab> {
   }
 
   Future<void> _loadOrders() async {
-    if (SessionManager.currentUserId == null) return;
-    final data = await _db.getOrdersByUser(SessionManager.currentUserId!);
+    final userId = SessionManager.currentUserId;
+    final userUid = SessionManager.currentUserUid;
+    if (userId == null || userUid == null || userUid.isEmpty) {
+      if (mounted) {
+        setState(() {
+          _orders = [];
+          _loading = false;
+        });
+      }
+      return;
+    }
+
+    final data = await _db.getOrdersByUser(userId);
     if (mounted) {
       setState(() {
         _orders = data;

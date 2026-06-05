@@ -37,6 +37,7 @@ class DatabaseHelper {
       },
       onOpen: (db) async {
         await _createSessionTable(db);
+        await _ensureLocalSchema(db);
       },
     );
   }
@@ -47,6 +48,7 @@ class DatabaseHelper {
     await db.execute('''
       CREATE TABLE users (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
+        firebaseUid TEXT,
         name TEXT NOT NULL,
         email TEXT NOT NULL UNIQUE,
         password TEXT NOT NULL,
@@ -112,6 +114,7 @@ class DatabaseHelper {
       CREATE TABLE orders (
         orderId TEXT PRIMARY KEY,
         userId INTEGER NOT NULL,
+        ownerUid TEXT,
         branchId INTEGER NOT NULL,
         branchName TEXT DEFAULT '',
         status TEXT NOT NULL DEFAULT 'Pending',
@@ -141,6 +144,7 @@ class DatabaseHelper {
     await db.execute('''
       CREATE TABLE notifications (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
+        targetUid TEXT,
         userId INTEGER NOT NULL,
         title TEXT NOT NULL,
         message TEXT NOT NULL,
@@ -163,9 +167,29 @@ class DatabaseHelper {
     ''');
   }
 
+  Future<void> _ensureLocalSchema(Database db) async {
+    await _ensureColumn(db, 'users', 'firebaseUid', 'TEXT');
+    await _ensureColumn(db, 'orders', 'ownerUid', 'TEXT');
+    await _ensureColumn(db, 'notifications', 'targetUid', 'TEXT');
+  }
+
+  Future<void> _ensureColumn(
+    Database db,
+    String table,
+    String column,
+    String type,
+  ) async {
+    final columns = await db.rawQuery('PRAGMA table_info($table)');
+    final exists = columns.any((row) => row['name'] == column);
+    if (!exists) {
+      await db.execute('ALTER TABLE $table ADD COLUMN $column $type');
+    }
+  }
+
   Future<void> _seedData(Database db) async {
     // 1. Seed Dummy User
     await db.insert('users', {
+      'firebaseUid': null,
       'name': 'Syahri Dummy',
       'email': 'user@expert.com',
       'password': 'password',
@@ -319,18 +343,34 @@ class DatabaseHelper {
     return UserModel.fromMap(result.first);
   }
 
+  Future<UserModel?> getUserByFirebaseUid(String firebaseUid) async {
+    final db = await database;
+    final result = await db.query(
+      'users',
+      where: 'firebaseUid = ?',
+      whereArgs: [firebaseUid],
+    );
+    if (result.isEmpty) return null;
+    return UserModel.fromMap(result.first);
+  }
+
   Future<UserModel> upsertLocalUserProfile({
+    String? firebaseUid,
     required String name,
     required String email,
     required String phone,
   }) async {
     final db = await database;
-    final existing = await getUserByEmail(email);
+    final existingByUid = firebaseUid == null || firebaseUid.trim().isEmpty
+        ? null
+        : await getUserByFirebaseUid(firebaseUid);
+    final existing = existingByUid ?? await getUserByEmail(email);
 
     if (existing != null) {
       await db.update(
         'users',
         {
+          'firebaseUid': firebaseUid ?? existing.firebaseUid,
           'name': name,
           'email': email,
           'phone': phone,
@@ -342,6 +382,7 @@ class DatabaseHelper {
 
       return UserModel(
         id: existing.id,
+        firebaseUid: firebaseUid ?? existing.firebaseUid,
         name: name,
         email: email,
         password: existing.password,
@@ -352,6 +393,7 @@ class DatabaseHelper {
     final id = await db.insert(
       'users',
       {
+        'firebaseUid': firebaseUid,
         'name': name,
         'email': email,
         'password': '',
@@ -362,6 +404,7 @@ class DatabaseHelper {
 
     return UserModel(
       id: id,
+      firebaseUid: firebaseUid,
       name: name,
       email: email,
       password: '',

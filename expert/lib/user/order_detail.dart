@@ -179,8 +179,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                                         if (item.fileName != null ||
                                             item.filePath != null ||
                                             item.fileUrl != null)
-                                          Text(
-                                              'File: ${item.fileName ?? item.filePath?.split('/').last ?? 'File upload'}',
+                                          Text('File: ${item.displayFileName}',
                                               style: TextStyle(
                                                   fontSize: 11,
                                                   color: Colors.grey[500])),

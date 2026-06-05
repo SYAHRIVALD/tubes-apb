@@ -57,17 +57,25 @@ class _PilihCabangScreenState extends State<PilihCabangScreen> {
     setState(() => _processing = true);
 
     try {
+      final ownerUid = SessionManager.currentUserUid;
+      if (ownerUid == null || ownerUid.isEmpty) {
+        throw StateError('Sesi akun tidak valid. Silakan login ulang.');
+      }
+
       final selectedBranch =
           _branches.firstWhere((b) => b.id == _selectedBranchId);
 
       // Generate random order ID
       const uuid = Uuid();
-      final orderId = '#ORD-${uuid.v4().substring(0, 5).toUpperCase()}';
+      final orderCode =
+          uuid.v4().replaceAll('-', '').substring(0, 8).toUpperCase();
+      final orderId = '#ORD-$orderCode';
 
       // Create order
       final order = OrderModel(
         orderId: orderId,
         userId: SessionManager.currentUserId!,
+        ownerUid: ownerUid,
         branchId: _selectedBranchId!,
         branchName: selectedBranch.name,
         status: 'Pending',
