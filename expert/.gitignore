@@ -48,3 +48,7 @@ app.*.map.json
 /tool/firebase/serviceAccountKey.json
 /tools/firebase/serviceAccountKey.json
 *firebase-adminsdk*.json
+
+# Firebase config
+android/app/google-services.json
+ios/Runner/GoogleService-Info.plist
