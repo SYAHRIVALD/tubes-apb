@@ -1,3 +1,7 @@
+import 'dart:convert';
+
+import 'time_utils.dart';
+
 // Data models untuk Expert Printing App.
 // Semua model punya toMap() untuk insert ke DB dan fromMap() untuk baca dari DB.
 
@@ -117,8 +121,9 @@ class BranchModel {
   final String address;
   final double latitude;
   final double longitude;
-  final bool isOpen;
+  final bool _storedIsOpen;
   final String openHours;
+  final String operationalMode;
   final double rating;
 
   BranchModel({
@@ -127,10 +132,21 @@ class BranchModel {
     required this.address,
     this.latitude = 0.0,
     this.longitude = 0.0,
-    this.isOpen = true,
+    bool isOpen = true,
     this.openHours = '08.00 - 20.00',
+    this.operationalMode = BranchOperationalMode.automatic,
     this.rating = 0.0,
-  });
+  }) : _storedIsOpen = isOpen;
+
+  bool get isOpen => BranchSchedule.effectiveIsOpen(
+        openHours: openHours,
+        operationalMode: operationalMode,
+        fallbackIsOpen: _storedIsOpen,
+      );
+
+  bool get isAutomatic =>
+      BranchOperationalMode.normalize(operationalMode) ==
+      BranchOperationalMode.automatic;
 
   Map<String, dynamic> toMap() => {
         'id': id,
@@ -140,19 +156,25 @@ class BranchModel {
         'longitude': longitude,
         'isOpen': isOpen ? 1 : 0,
         'openHours': openHours,
+        'operationalMode': BranchOperationalMode.normalize(operationalMode),
         'rating': rating,
       };
 
-  factory BranchModel.fromMap(Map<String, dynamic> map) => BranchModel(
-        id: map['id'],
-        name: map['name'] ?? '',
-        address: map['address'] ?? '',
-        latitude: (map['latitude'] ?? 0.0).toDouble(),
-        longitude: (map['longitude'] ?? 0.0).toDouble(),
-        isOpen: _boolFromMapValue(map['isOpen'], fallback: true),
-        openHours: map['openHours'] ?? '08.00 - 20.00',
-        rating: (map['rating'] ?? 0.0).toDouble(),
-      );
+  factory BranchModel.fromMap(Map<String, dynamic> map) {
+    final openHours = BranchSchedule.normalizeOpenHours(
+        '${map['openHours'] ?? '08.00 - 20.00'}');
+    return BranchModel(
+      id: map['id'],
+      name: map['name'] ?? '',
+      address: map['address'] ?? '',
+      latitude: (map['latitude'] ?? 0.0).toDouble(),
+      longitude: (map['longitude'] ?? 0.0).toDouble(),
+      isOpen: _boolFromMapValue(map['isOpen'], fallback: true),
+      openHours: openHours,
+      operationalMode: BranchOperationalMode.normalize(map['operationalMode']),
+      rating: (map['rating'] ?? 0.0).toDouble(),
+    );
+  }
 }
 
 bool _boolFromMapValue(dynamic value, {required bool fallback}) {
@@ -213,6 +235,31 @@ class CartItemModel {
       );
 }
 
+class OrderStatusHistoryModel {
+  final String status;
+  final String changedAt;
+  final String? note;
+
+  const OrderStatusHistoryModel({
+    required this.status,
+    required this.changedAt,
+    this.note,
+  });
+
+  Map<String, dynamic> toMap() => {
+        'status': status,
+        'changedAt': changedAt,
+        if (note != null && note!.trim().isNotEmpty) 'note': note,
+      };
+
+  factory OrderStatusHistoryModel.fromMap(Map<String, dynamic> map) =>
+      OrderStatusHistoryModel(
+        status: map['status'] ?? '',
+        changedAt: _dateStringFromMapValue(map['changedAt']),
+        note: map['note'],
+      );
+}
+
 class OrderModel {
   final String orderId;
   final int userId;
@@ -222,6 +269,9 @@ class OrderModel {
   final String status; // Pending, Sedang Dicetak, Siap Diambil, Sudah Diambil
   final int totalPrice;
   final String createdAt;
+  final String? readyAt;
+  final String? completedAt;
+  final List<OrderStatusHistoryModel> statusHistory;
 
   OrderModel({
     required this.orderId,
@@ -232,6 +282,9 @@ class OrderModel {
     this.status = 'Pending',
     required this.totalPrice,
     required this.createdAt,
+    this.readyAt,
+    this.completedAt,
+    this.statusHistory = const [],
   });
 
   Map<String, dynamic> toMap() => {
@@ -243,18 +296,40 @@ class OrderModel {
         'status': status,
         'totalPrice': totalPrice,
         'createdAt': createdAt,
+        'readyAt': readyAt,
+        'completedAt': completedAt,
+        'statusHistory': statusHistory.map((entry) => entry.toMap()).toList(),
       };
 
-  factory OrderModel.fromMap(Map<String, dynamic> map) => OrderModel(
-        orderId: map['orderId'] ?? '',
-        userId: map['userId'] ?? 0,
-        ownerUid: map['ownerUid'] ?? map['uid'],
-        branchId: map['branchId'] ?? 0,
-        branchName: map['branchName'] ?? '',
-        status: map['status'] ?? 'Pending',
-        totalPrice: map['totalPrice'] ?? 0,
-        createdAt: map['createdAt'] ?? '',
-      );
+  factory OrderModel.fromMap(Map<String, dynamic> map) {
+    final status = map['status'] ?? 'Pending';
+    final createdAt = _dateStringFromMapValue(map['createdAt']);
+    final history = _statusHistoryFromMapValue(map['statusHistory']);
+    final effectiveHistory = history.isNotEmpty
+        ? history
+        : [
+            OrderStatusHistoryModel(
+              status: status,
+              changedAt: createdAt,
+            )
+          ];
+
+    return OrderModel(
+      orderId: map['orderId'] ?? '',
+      userId: map['userId'] ?? 0,
+      ownerUid: map['ownerUid'] ?? map['uid'],
+      branchId: map['branchId'] ?? 0,
+      branchName: map['branchName'] ?? '',
+      status: status,
+      totalPrice: map['totalPrice'] ?? 0,
+      createdAt: createdAt,
+      readyAt: _nullableDateStringFromMapValue(map['readyAt']) ??
+          _historyTimeForStatus(effectiveHistory, 'Siap Diambil'),
+      completedAt: _nullableDateStringFromMapValue(map['completedAt']) ??
+          _historyTimeForStatus(effectiveHistory, 'Sudah Diambil'),
+      statusHistory: effectiveHistory,
+    );
+  }
 }
 
 class OrderItemModel {
@@ -376,15 +451,48 @@ class NotificationModel {
 }
 
 String _dateStringFromMapValue(dynamic value) {
-  if (value == null) return DateTime.now().toIso8601String();
-  if (value is String) return value;
-  try {
-    final dynamic timestamp = value;
-    final DateTime date = timestamp.toDate();
-    return date.toIso8601String();
-  } catch (_) {
-    return value.toString();
+  return AppDateTime.normalizeIsoString(value);
+}
+
+String? _nullableDateStringFromMapValue(dynamic value) {
+  if (value == null) return null;
+  if (value is String && value.trim().isEmpty) return null;
+  return AppDateTime.normalizeIsoString(value);
+}
+
+List<OrderStatusHistoryModel> _statusHistoryFromMapValue(dynamic value) {
+  if (value == null) return const [];
+
+  if (value is String) {
+    try {
+      final decoded = jsonDecode(value);
+      return _statusHistoryFromMapValue(decoded);
+    } catch (_) {
+      return const [];
+    }
   }
+
+  if (value is List) {
+    return value
+        .whereType<Map>()
+        .map((entry) => OrderStatusHistoryModel.fromMap(
+              Map<String, dynamic>.from(entry),
+            ))
+        .where((entry) => entry.status.trim().isNotEmpty)
+        .toList();
+  }
+
+  return const [];
+}
+
+String? _historyTimeForStatus(
+  List<OrderStatusHistoryModel> history,
+  String status,
+) {
+  for (final entry in history) {
+    if (entry.status == status) return entry.changedAt;
+  }
+  return null;
 }
 
 /// Helper class: menyimpan session user yang sedang login

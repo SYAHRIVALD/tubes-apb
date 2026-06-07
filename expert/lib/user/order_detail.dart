@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../data/firestore_database_service.dart';
 import '../data/models.dart';
+import '../data/time_utils.dart';
 
 class OrderDetailScreen extends StatefulWidget {
   final OrderModel order;
@@ -127,7 +128,39 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                         _infoRow('Order ID', order.orderId),
                         _infoRow('Cabang', order.branchName),
                         _infoRow('Tanggal', _formatDate(order.createdAt)),
+                        if (order.readyAt != null)
+                          _infoRow('Siap Diambil', _formatDate(order.readyAt!)),
+                        if (order.completedAt != null)
+                          _infoRow('Selesai', _formatDate(order.completedAt!)),
                         _infoRow('Total', 'Rp ${order.totalPrice}'),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+
+                  // Riwayat status
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('Riwayat Status',
+                            style: TextStyle(
+                                fontWeight: FontWeight.bold, fontSize: 15)),
+                        const Divider(),
+                        ...order.statusHistory.asMap().entries.map((entry) {
+                          final index = entry.key;
+                          final history = entry.value;
+                          return _historyRow(
+                            history,
+                            isLast: index == order.statusHistory.length - 1,
+                          );
+                        }),
                       ],
                     ),
                   ),
@@ -217,12 +250,53 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
     );
   }
 
+  Widget _historyRow(OrderStatusHistoryModel history, {required bool isLast}) {
+    final color = _getStatusColor(history.status);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Column(
+          children: [
+            Container(
+              width: 30,
+              height: 30,
+              decoration: BoxDecoration(
+                color: color.withAlpha(24),
+                shape: BoxShape.circle,
+              ),
+              child:
+                  Icon(_getStatusIcon(history.status), size: 16, color: color),
+            ),
+            if (!isLast)
+              Container(
+                width: 2,
+                height: 28,
+                color: Colors.grey.shade200,
+              ),
+          ],
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.only(top: 2, bottom: 14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(history.status,
+                    style: const TextStyle(
+                        fontWeight: FontWeight.w700, fontSize: 13)),
+                const SizedBox(height: 2),
+                Text(_formatDate(history.changedAt),
+                    style: TextStyle(fontSize: 12, color: Colors.grey[600])),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   String _formatDate(String isoDate) {
-    try {
-      final dt = DateTime.parse(isoDate);
-      return '${dt.day}/${dt.month}/${dt.year} ${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
-    } catch (_) {
-      return isoDate;
-    }
+    return AppDateTime.formatShortWib(isoDate);
   }
 }

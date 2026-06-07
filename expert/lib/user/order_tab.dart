@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'order_detail.dart';
 import '../data/firestore_database_service.dart';
 import '../data/models.dart';
+import '../data/time_utils.dart';
 
 class OrderTab extends StatefulWidget {
   const OrderTab({super.key});
@@ -100,7 +101,7 @@ class _OrderTabState extends State<OrderTab> {
         return AlertDialog(
           title: const Text('Pesanan sudah diambil?'),
           content: Text(
-            'Pesanan ${order.orderId} akan ditandai sudah diambil dan tidak bisa dibuka lagi.',
+            'Pesanan ${order.orderId} akan ditandai sudah selesai. Detail dan riwayatnya tetap bisa dilihat.',
           ),
           actions: [
             TextButton(
@@ -181,14 +182,9 @@ class _OrderTabState extends State<OrderTab> {
                               margin: const EdgeInsets.only(bottom: 12),
                               padding: const EdgeInsets.all(16),
                               decoration: BoxDecoration(
-                                color: isFinal
-                                    ? Colors.grey.shade100
-                                    : Colors.white,
+                                color: Colors.white,
                                 borderRadius: BorderRadius.circular(12),
-                                border: Border.all(
-                                    color: isFinal
-                                        ? Colors.grey.shade300
-                                        : Colors.grey.shade200),
+                                border: Border.all(color: Colors.grey.shade200),
                               ),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -198,12 +194,10 @@ class _OrderTabState extends State<OrderTab> {
                                         MainAxisAlignment.spaceBetween,
                                     children: [
                                       Text(order.orderId,
-                                          style: TextStyle(
+                                          style: const TextStyle(
                                               fontWeight: FontWeight.bold,
                                               fontSize: 14,
-                                              color: isFinal
-                                                  ? Colors.grey.shade600
-                                                  : Colors.black87)),
+                                              color: Colors.black87)),
                                       Container(
                                         padding: const EdgeInsets.symmetric(
                                             horizontal: 10, vertical: 4),
@@ -229,82 +223,64 @@ class _OrderTabState extends State<OrderTab> {
                                       style: TextStyle(
                                           fontSize: 12,
                                           color: Colors.grey[600])),
+                                  Text(
+                                      'Dibuat: ${AppDateTime.formatShortWib(order.createdAt)}',
+                                      style: TextStyle(
+                                          fontSize: 12,
+                                          color: Colors.grey[600])),
+                                  if (isFinal && order.completedAt != null)
+                                    Text(
+                                        'Selesai: ${AppDateTime.formatShortWib(order.completedAt!)}',
+                                        style: TextStyle(
+                                            fontSize: 12,
+                                            color: Colors.grey[600])),
                                   const SizedBox(height: 10),
-                                  if (isFinal)
-                                    Container(
-                                      width: double.infinity,
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 12, vertical: 10),
-                                      decoration: BoxDecoration(
-                                        color: Colors.grey.shade200,
-                                        borderRadius: BorderRadius.circular(8),
+                                  SizedBox(
+                                    width: double.infinity,
+                                    child: OutlinedButton(
+                                      onPressed: () async {
+                                        await Navigator.push(
+                                            context,
+                                            MaterialPageRoute(
+                                              builder: (_) => OrderDetailScreen(
+                                                  order: order),
+                                            ));
+                                        _loadOrders();
+                                      },
+                                      style: OutlinedButton.styleFrom(
+                                        side: BorderSide(
+                                            color: Colors.grey.shade300),
+                                        shape: RoundedRectangleBorder(
+                                            borderRadius:
+                                                BorderRadius.circular(8)),
                                       ),
-                                      child: Row(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.center,
-                                        children: [
-                                          Icon(Icons.lock_outline,
-                                              size: 16,
-                                              color: Colors.grey.shade600),
-                                          const SizedBox(width: 8),
-                                          Text(
-                                            'Pesanan sudah diambil',
-                                            style: TextStyle(
-                                              color: Colors.grey.shade700,
-                                              fontWeight: FontWeight.w700,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    )
-                                  else ...[
+                                      child: Text(
+                                          isFinal ? 'Lihat Detail' : 'Detail',
+                                          style: const TextStyle(
+                                              fontWeight: FontWeight.w600)),
+                                    ),
+                                  ),
+                                  if (isReady) ...[
+                                    const SizedBox(height: 8),
                                     SizedBox(
                                       width: double.infinity,
-                                      child: OutlinedButton(
-                                        onPressed: () async {
-                                          await Navigator.push(
-                                              context,
-                                              MaterialPageRoute(
-                                                builder: (_) =>
-                                                    OrderDetailScreen(
-                                                        order: order),
-                                              ));
-                                          _loadOrders();
-                                        },
-                                        style: OutlinedButton.styleFrom(
-                                          side: BorderSide(
-                                              color: Colors.grey.shade300),
+                                      child: ElevatedButton.icon(
+                                        onPressed: () =>
+                                            _markOrderPickedUp(order),
+                                        icon: const Icon(Icons.done_all,
+                                            size: 18),
+                                        label: const Text('Sudah Diambil'),
+                                        style: ElevatedButton.styleFrom(
+                                          backgroundColor:
+                                              const Color(0xFF2E4CB9),
+                                          foregroundColor: Colors.white,
                                           shape: RoundedRectangleBorder(
-                                              borderRadius:
-                                                  BorderRadius.circular(8)),
-                                        ),
-                                        child: const Text('Detail',
-                                            style: TextStyle(
-                                                fontWeight: FontWeight.w600)),
-                                      ),
-                                    ),
-                                    if (isReady) ...[
-                                      const SizedBox(height: 8),
-                                      SizedBox(
-                                        width: double.infinity,
-                                        child: ElevatedButton.icon(
-                                          onPressed: () =>
-                                              _markOrderPickedUp(order),
-                                          icon: const Icon(Icons.done_all,
-                                              size: 18),
-                                          label: const Text('Sudah Diambil'),
-                                          style: ElevatedButton.styleFrom(
-                                            backgroundColor:
-                                                const Color(0xFF2E4CB9),
-                                            foregroundColor: Colors.white,
-                                            shape: RoundedRectangleBorder(
-                                              borderRadius:
-                                                  BorderRadius.circular(8),
-                                            ),
+                                            borderRadius:
+                                                BorderRadius.circular(8),
                                           ),
                                         ),
                                       ),
-                                    ],
+                                    ),
                                   ],
                                 ],
                               ),

@@ -835,7 +835,9 @@ class _BranchOption extends StatelessWidget {
                         borderRadius: BorderRadius.circular(6),
                       ),
                       child: Text(
-                        branch.isOpen ? 'Buka - ${branch.openHours}' : 'Tutup',
+                        branch.isOpen
+                            ? 'Buka - ${branch.openHours}'
+                            : 'Tutup - ${branch.openHours}',
                         style: TextStyle(
                           fontSize: 10,
                           fontWeight: FontWeight.bold,

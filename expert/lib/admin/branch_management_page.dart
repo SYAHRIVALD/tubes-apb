@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'dashboard_admin.dart';
 import '../data/firestore_database_service.dart';
 import '../data/models.dart';
+import '../data/time_utils.dart';
 
 class BranchManagementPage extends StatefulWidget {
   const BranchManagementPage({super.key});
@@ -80,6 +81,22 @@ class _BranchManagementPageState extends State<BranchManagementPage> {
     }
   }
 
+  Future<void> _setBranchMode(BranchModel branch, String mode) async {
+    final updated = BranchModel(
+      id: branch.id,
+      name: branch.name,
+      address: branch.address,
+      latitude: branch.latitude,
+      longitude: branch.longitude,
+      isOpen: branch.isOpen,
+      openHours: branch.openHours,
+      operationalMode: mode,
+      rating: branch.rating,
+    );
+    await _db.updateBranch(updated);
+    await _loadBranches();
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -156,6 +173,8 @@ class _BranchManagementPageState extends State<BranchManagementPage> {
                           itemCount: filteredBranches.length,
                           itemBuilder: (context, index) {
                             final branch = filteredBranches[index];
+                            final modeLabel = BranchOperationalMode.label(
+                                branch.operationalMode);
                             return Container(
                               margin: const EdgeInsets.only(bottom: 16),
                               padding: const EdgeInsets.all(16),
@@ -221,21 +240,51 @@ class _BranchManagementPageState extends State<BranchManagementPage> {
                                             style: const TextStyle(
                                                 fontSize: 11,
                                                 color: Colors.grey)),
+                                        Text(modeLabel,
+                                            style: const TextStyle(
+                                                fontSize: 11,
+                                                color: Colors.grey)),
                                         const SizedBox(height: 10),
-                                        Row(children: [
-                                          _actionBtn(
-                                              'Edit',
-                                              const Color(0xFFFFE29C),
-                                              const Color(0xFF9B6A00),
-                                              () => _openBranchForm(
-                                                  branch: branch)),
-                                          const SizedBox(width: 8),
-                                          _actionBtn(
-                                              'Hapus',
-                                              const Color(0xFFFFC0C0),
-                                              const Color(0xFFC62828),
-                                              () => _deleteBranch(branch)),
-                                        ]),
+                                        Wrap(
+                                            spacing: 8,
+                                            runSpacing: 8,
+                                            children: [
+                                              _actionBtn(
+                                                  'Auto',
+                                                  const Color(0xFFE8EDFF),
+                                                  AppColors.primary,
+                                                  () => _setBranchMode(
+                                                      branch,
+                                                      BranchOperationalMode
+                                                          .automatic)),
+                                              _actionBtn(
+                                                  'Buka',
+                                                  const Color(0xFFCFF6C7),
+                                                  const Color(0xFF277A1E),
+                                                  () => _setBranchMode(
+                                                      branch,
+                                                      BranchOperationalMode
+                                                          .manualOpen)),
+                                              _actionBtn(
+                                                  'Tutup',
+                                                  const Color(0xFFFFE4EE),
+                                                  const Color(0xFFC0144A),
+                                                  () => _setBranchMode(
+                                                      branch,
+                                                      BranchOperationalMode
+                                                          .manualClosed)),
+                                              _actionBtn(
+                                                  'Edit',
+                                                  const Color(0xFFFFE29C),
+                                                  const Color(0xFF9B6A00),
+                                                  () => _openBranchForm(
+                                                      branch: branch)),
+                                              _actionBtn(
+                                                  'Hapus',
+                                                  const Color(0xFFFFC0C0),
+                                                  const Color(0xFFC62828),
+                                                  () => _deleteBranch(branch)),
+                                            ]),
                                       ],
                                     ),
                                   ),
@@ -285,7 +334,7 @@ class _BranchFormPageState extends State<BranchFormPage> {
   late final TextEditingController latController;
   late final TextEditingController lngController;
   late final TextEditingController openHoursController;
-  late bool isOpen;
+  late String operationalMode;
 
   bool get isEdit => widget.branch != null;
 
@@ -301,7 +350,8 @@ class _BranchFormPageState extends State<BranchFormPage> {
         TextEditingController(text: widget.branch?.longitude.toString() ?? '');
     openHoursController = TextEditingController(
         text: widget.branch?.openHours ?? '08.00 – 20.00');
-    isOpen = widget.branch?.isOpen ?? true;
+    operationalMode =
+        BranchOperationalMode.normalize(widget.branch?.operationalMode);
   }
 
   void _save() {
@@ -313,14 +363,28 @@ class _BranchFormPageState extends State<BranchFormPage> {
       return;
     }
 
+    final normalizedOpenHours =
+        BranchSchedule.normalizeOpenHours(openHoursController.text.trim());
+    if (BranchSchedule.parse(normalizedOpenHours) == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Format jam operasional tidak valid.')),
+      );
+      return;
+    }
+
     final branch = BranchModel(
       id: widget.branch?.id,
       name: nameController.text.trim(),
       address: addressController.text.trim(),
       latitude: double.tryParse(latController.text.trim()) ?? 0.0,
       longitude: double.tryParse(lngController.text.trim()) ?? 0.0,
-      isOpen: isOpen,
-      openHours: openHoursController.text.trim(),
+      isOpen: BranchSchedule.effectiveIsOpen(
+        openHours: normalizedOpenHours,
+        operationalMode: operationalMode,
+        fallbackIsOpen: true,
+      ),
+      openHours: normalizedOpenHours,
+      operationalMode: operationalMode,
     );
 
     Navigator.pop(context, branch);
@@ -370,18 +434,29 @@ class _BranchFormPageState extends State<BranchFormPage> {
                           ])),
                     ]),
                     const SizedBox(height: 16),
-                    _label('Jam Buka'),
+                    _label('Jam Buka - Tutup'),
                     _textField(openHoursController, '08.00 – 20.00'),
                     const SizedBox(height: 20),
                     _label('Status'),
-                    Row(children: [
-                      Expanded(
-                          child: _statusBtn('Buka', isOpen,
-                              () => setState(() => isOpen = true))),
-                      const SizedBox(width: 14),
-                      Expanded(
-                          child: _statusBtn('Tutup', !isOpen,
-                              () => setState(() => isOpen = false))),
+                    Wrap(spacing: 10, runSpacing: 10, children: [
+                      _statusBtn(
+                        'Otomatis',
+                        operationalMode == BranchOperationalMode.automatic,
+                        () => setState(() =>
+                            operationalMode = BranchOperationalMode.automatic),
+                      ),
+                      _statusBtn(
+                        'Buka Manual',
+                        operationalMode == BranchOperationalMode.manualOpen,
+                        () => setState(() =>
+                            operationalMode = BranchOperationalMode.manualOpen),
+                      ),
+                      _statusBtn(
+                        'Tutup Manual',
+                        operationalMode == BranchOperationalMode.manualClosed,
+                        () => setState(() => operationalMode =
+                            BranchOperationalMode.manualClosed),
+                      ),
                     ]),
                     const SizedBox(height: 28),
                     SizedBox(
@@ -438,6 +513,7 @@ class _BranchFormPageState extends State<BranchFormPage> {
 
   Widget _statusBtn(String label, bool selected, VoidCallback onTap) {
     return SizedBox(
+      width: 150,
       height: 52,
       child: selected
           ? FilledButton(

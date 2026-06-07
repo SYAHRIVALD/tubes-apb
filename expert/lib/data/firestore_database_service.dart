@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 import 'models.dart';
+import 'time_utils.dart';
 
 class ServicePageResult {
   final List<ServiceModel> services;
@@ -50,7 +51,7 @@ class FirestoreDatabaseService {
   Future<int> insertBranch(BranchModel branch) async {
     final id = branch.id ?? await _nextId(_branches);
     await _branches.doc(id.toString()).set({
-      ...branch.toMap(),
+      ..._branchToFirestoreMap(branch),
       'id': id,
     });
     return id;
@@ -61,7 +62,7 @@ class FirestoreDatabaseService {
     if (id == null) return insertBranch(branch);
     await _branches
         .doc(id.toString())
-        .set(branch.toMap(), SetOptions(merge: true));
+        .set(_branchToFirestoreMap(branch), SetOptions(merge: true));
     return 1;
   }
 
@@ -169,15 +170,30 @@ class FirestoreDatabaseService {
 
   Future<void> insertOrder(OrderModel order, List<OrderItemModel> items) async {
     final ownerUid = order.ownerUid ?? _currentUserUid;
+    final createdAt = AppDateTime.normalizeIsoString(order.createdAt);
+    final history = order.statusHistory.isNotEmpty
+        ? order.statusHistory
+        : [
+            OrderStatusHistoryModel(
+              status: order.status,
+              changedAt: createdAt,
+            ),
+          ];
+
     await _orders.doc(order.orderId).set({
       ...order.toMap(),
       'ownerUid': ownerUid,
+      'createdAt': createdAt,
+      'statusHistory': history.map((entry) => entry.toMap()).toList(),
       'items': items.map(_orderItemToFirestoreMap).toList(),
       'updatedAt': FieldValue.serverTimestamp(),
+      'updatedAtWib': createdAt,
     }, SetOptions(merge: true));
     await createAdminOrderNotification(OrderModel.fromMap({
       ...order.toMap(),
       'ownerUid': ownerUid,
+      'createdAt': createdAt,
+      'statusHistory': history.map((entry) => entry.toMap()).toList(),
     }));
   }
 
@@ -193,7 +209,7 @@ class FirestoreDatabaseService {
         : await _orders.where('ownerUid', isEqualTo: userUid).get();
     final orders =
         snapshot.docs.map((doc) => OrderModel.fromMap(doc.data())).toList();
-    orders.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    orders.sort((a, b) => _compareDateDesc(a.createdAt, b.createdAt));
     return orders;
   }
 
@@ -212,6 +228,7 @@ class FirestoreDatabaseService {
   Future<int> updateOrderStatus(String orderId, String newStatus) async {
     OrderModel? updatedOrder;
     OrderModel? readyOrder;
+    final changedAt = AppDateTime.nowWibIsoString();
 
     await _firestore.runTransaction((transaction) async {
       final orderRef = _orders.doc(orderId);
@@ -233,15 +250,38 @@ class FirestoreDatabaseService {
             'Pesanan hanya bisa ditandai sudah diambil setelah siap diambil.');
       }
 
-      transaction.update(orderRef, {
+      final currentOrder = OrderModel.fromMap({
+        ...data,
+        'orderId': orderId,
+      });
+      final history = [
+        ...currentOrder.statusHistory,
+        OrderStatusHistoryModel(status: newStatus, changedAt: changedAt),
+      ];
+      final updates = <String, Object?>{
         'status': newStatus,
+        'statusHistory': history.map((entry) => entry.toMap()).toList(),
         'updatedAt': FieldValue.serverTimestamp(),
+        'updatedAtWib': changedAt,
+      };
+      if (newStatus == statusReady) {
+        updates['readyAt'] = changedAt;
+      }
+      if (newStatus == statusPickedUp) {
+        updates['completedAt'] = changedAt;
+      }
+
+      transaction.update(orderRef, {
+        ...updates,
       });
 
       updatedOrder = OrderModel.fromMap({
         ...data,
         'orderId': orderId,
         'status': newStatus,
+        'statusHistory': updates['statusHistory'],
+        'readyAt': updates['readyAt'] ?? data['readyAt'],
+        'completedAt': updates['completedAt'] ?? data['completedAt'],
       });
 
       if (newStatus == statusReady) {
@@ -405,6 +445,15 @@ class FirestoreDatabaseService {
     return data;
   }
 
+  Map<String, dynamic> _branchToFirestoreMap(BranchModel branch) {
+    return {
+      ...branch.toMap(),
+      'openHours': BranchSchedule.normalizeOpenHours(branch.openHours),
+      'operationalMode':
+          BranchOperationalMode.normalize(branch.operationalMode),
+    };
+  }
+
   NotificationModel _notificationFromFirestoreDoc(
     QueryDocumentSnapshot<Map<String, dynamic>> doc,
   ) {
@@ -429,5 +478,12 @@ class FirestoreDatabaseService {
         ? order.ownerUid!
         : order.userId.toString();
     return 'user_${_safeDocId(ownerKey)}_order_ready_${_safeDocId(order.orderId)}';
+  }
+
+  int _compareDateDesc(String left, String right) {
+    final leftDate = AppDateTime.parseToWib(left);
+    final rightDate = AppDateTime.parseToWib(right);
+    if (leftDate == null || rightDate == null) return right.compareTo(left);
+    return rightDate.compareTo(leftDate);
   }
 }

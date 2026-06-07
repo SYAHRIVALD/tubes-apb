@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../data/firestore_database_service.dart';
 import '../data/models.dart';
+import '../data/time_utils.dart';
 
 class NotifikasiScreen extends StatefulWidget {
   const NotifikasiScreen({super.key});
@@ -51,18 +52,7 @@ class _NotifikasiScreenState extends State<NotifikasiScreen> {
   }
 
   String _formatDate(String isoDate) {
-    try {
-      final dt = DateTime.parse(isoDate);
-      final now = DateTime.now();
-      final diff = now.difference(dt);
-      if (diff.inMinutes < 1) return 'Baru saja';
-      if (diff.inMinutes < 60) return '${diff.inMinutes} menit lalu';
-      if (diff.inHours < 24) return '${diff.inHours} jam lalu';
-      if (diff.inDays < 7) return '${diff.inDays} hari lalu';
-      return '${dt.day}/${dt.month}/${dt.year}';
-    } catch (_) {
-      return isoDate;
-    }
+    return AppDateTime.formatRelativeWib(isoDate);
   }
 
   @override

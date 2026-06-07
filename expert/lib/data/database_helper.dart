@@ -1,7 +1,10 @@
+import 'dart:convert';
+
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart';
 import 'models.dart';
 import 'product_images.dart';
+import 'time_utils.dart';
 
 /// Singleton database helper — semua CRUD operasi ada di sini.
 class DatabaseHelper {
@@ -79,6 +82,7 @@ class DatabaseHelper {
         longitude REAL NOT NULL DEFAULT 0.0,
         isOpen INTEGER NOT NULL DEFAULT 1,
         openHours TEXT DEFAULT '08.00 - 20.00',
+        operationalMode TEXT NOT NULL DEFAULT 'auto',
         rating REAL DEFAULT 0.0
       )
     ''');
@@ -120,6 +124,9 @@ class DatabaseHelper {
         status TEXT NOT NULL DEFAULT 'Pending',
         totalPrice INTEGER NOT NULL DEFAULT 0,
         createdAt TEXT NOT NULL,
+        readyAt TEXT,
+        completedAt TEXT,
+        statusHistory TEXT DEFAULT '[]',
         FOREIGN KEY (userId) REFERENCES users(id) ON DELETE CASCADE,
         FOREIGN KEY (branchId) REFERENCES branches(id) ON DELETE CASCADE
       )
@@ -169,7 +176,12 @@ class DatabaseHelper {
 
   Future<void> _ensureLocalSchema(Database db) async {
     await _ensureColumn(db, 'users', 'firebaseUid', 'TEXT');
+    await _ensureColumn(
+        db, 'branches', 'operationalMode', "TEXT NOT NULL DEFAULT 'auto'");
     await _ensureColumn(db, 'orders', 'ownerUid', 'TEXT');
+    await _ensureColumn(db, 'orders', 'readyAt', 'TEXT');
+    await _ensureColumn(db, 'orders', 'completedAt', 'TEXT');
+    await _ensureColumn(db, 'orders', 'statusHistory', "TEXT DEFAULT '[]'");
     await _ensureColumn(db, 'notifications', 'targetUid', 'TEXT');
   }
 
@@ -269,6 +281,7 @@ class DatabaseHelper {
         'longitude': 107.6107,
         'isOpen': 1,
         'openHours': '08.00 - 22.00',
+        'operationalMode': 'auto',
         'rating': 4.8
       },
       {
@@ -278,6 +291,7 @@ class DatabaseHelper {
         'longitude': 107.6253,
         'isOpen': 1,
         'openHours': '09.00 - 21.00',
+        'operationalMode': 'auto',
         'rating': 4.5
       },
       {
@@ -287,6 +301,7 @@ class DatabaseHelper {
         'longitude': 107.6171,
         'isOpen': 0, // Tutup
         'openHours': '08.00 - 17.00',
+        'operationalMode': 'manual_closed',
         'rating': 4.2
       }
     ];
@@ -552,7 +567,7 @@ class DatabaseHelper {
   Future<void> insertOrder(OrderModel order, List<OrderItemModel> items) async {
     final db = await database;
     await db.transaction((txn) async {
-      await txn.insert('orders', order.toMap());
+      await txn.insert('orders', _orderToLocalMap(order));
       for (final item in items) {
         await txn.insert('order_items', item.toMap());
       }
@@ -581,8 +596,47 @@ class DatabaseHelper {
 
   Future<int> updateOrderStatus(String orderId, String newStatus) async {
     final db = await database;
-    return await db.update('orders', {'status': newStatus},
-        where: 'orderId = ?', whereArgs: [orderId]);
+    final existing = await db.query(
+      'orders',
+      where: 'orderId = ?',
+      whereArgs: [orderId],
+      limit: 1,
+    );
+    if (existing.isEmpty) {
+      return await db.update('orders', {'status': newStatus},
+          where: 'orderId = ?', whereArgs: [orderId]);
+    }
+
+    final order = OrderModel.fromMap(existing.first);
+    if (order.status == newStatus) return 0;
+
+    final changedAt = AppDateTime.nowWibIsoString();
+    final history = [
+      ...order.statusHistory,
+      OrderStatusHistoryModel(status: newStatus, changedAt: changedAt),
+    ];
+
+    final values = <String, Object?>{
+      'status': newStatus,
+      'statusHistory':
+          jsonEncode(history.map((entry) => entry.toMap()).toList()),
+    };
+    if (newStatus == 'Siap Diambil') {
+      values['readyAt'] = changedAt;
+    }
+    if (newStatus == 'Sudah Diambil') {
+      values['completedAt'] = changedAt;
+    }
+
+    return await db
+        .update('orders', values, where: 'orderId = ?', whereArgs: [orderId]);
+  }
+
+  Map<String, Object?> _orderToLocalMap(OrderModel order) {
+    final map = Map<String, Object?>.from(order.toMap());
+    map['statusHistory'] =
+        jsonEncode(order.statusHistory.map((entry) => entry.toMap()).toList());
+    return map;
   }
 
   // ══════════════════════════════════════════════════════════════════════════

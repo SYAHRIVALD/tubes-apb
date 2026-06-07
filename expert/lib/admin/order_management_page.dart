@@ -3,6 +3,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'dashboard_admin.dart';
 import '../data/firestore_database_service.dart';
 import '../data/models.dart';
+import '../data/time_utils.dart';
 
 class OrderManagementPage extends StatefulWidget {
   const OrderManagementPage({super.key});
@@ -180,7 +181,7 @@ class _OrderManagementPageState extends State<OrderManagementPage> {
         return AlertDialog(
           title: const Text('Tandai sudah selesai?'),
           content: Text(
-            'Pesanan ${order.orderId} akan ditandai sudah diambil, dikunci, dan notifikasi siap ambil akan dihentikan.',
+            'Pesanan ${order.orderId} akan ditandai sudah selesai dan dicatat di riwayat status.',
           ),
           actions: [
             TextButton(
@@ -309,14 +310,9 @@ class _OrderManagementPageState extends State<OrderManagementPage> {
                               margin: const EdgeInsets.only(bottom: 16),
                               padding: const EdgeInsets.all(16),
                               decoration: BoxDecoration(
-                                color: isFinal
-                                    ? Colors.grey.shade100
-                                    : Colors.white,
+                                color: Colors.white,
                                 borderRadius: BorderRadius.circular(12),
-                                border: Border.all(
-                                    color: isFinal
-                                        ? Colors.grey.shade300
-                                        : AppColors.border),
+                                border: Border.all(color: AppColors.border),
                               ),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -326,12 +322,10 @@ class _OrderManagementPageState extends State<OrderManagementPage> {
                                         MainAxisAlignment.spaceBetween,
                                     children: [
                                       Text(order.orderId,
-                                          style: TextStyle(
+                                          style: const TextStyle(
                                               fontSize: 14,
                                               fontWeight: FontWeight.bold,
-                                              color: isFinal
-                                                  ? Colors.grey.shade600
-                                                  : Colors.black87)),
+                                              color: Colors.black87)),
                                       Container(
                                         padding: const EdgeInsets.symmetric(
                                             horizontal: 10, vertical: 4),
@@ -355,6 +349,20 @@ class _OrderManagementPageState extends State<OrderManagementPage> {
                                   Text('Total: Rp ${order.totalPrice}',
                                       style: const TextStyle(
                                           fontSize: 12, color: Colors.grey)),
+                                  Text(
+                                      'Dibuat: ${AppDateTime.formatShortWib(order.createdAt)}',
+                                      style: const TextStyle(
+                                          fontSize: 12, color: Colors.grey)),
+                                  if (order.readyAt != null)
+                                    Text(
+                                        'Siap: ${AppDateTime.formatShortWib(order.readyAt!)}',
+                                        style: const TextStyle(
+                                            fontSize: 12, color: Colors.grey)),
+                                  if (order.completedAt != null)
+                                    Text(
+                                        'Selesai: ${AppDateTime.formatShortWib(order.completedAt!)}',
+                                        style: const TextStyle(
+                                            fontSize: 12, color: Colors.grey)),
                                   if (items.isNotEmpty) ...[
                                     const SizedBox(height: 12),
                                     const Divider(height: 1),
@@ -367,7 +375,7 @@ class _OrderManagementPageState extends State<OrderManagementPage> {
                                     ...items.map((item) => _OrderItemRow(
                                           item: item,
                                           onOpenFile: () => _openFile(item),
-                                          fileActionsEnabled: !isFinal,
+                                          fileActionsEnabled: true,
                                         )),
                                   ],
                                   const SizedBox(height: 10),
@@ -437,35 +445,6 @@ class _OrderManagementPageState extends State<OrderManagementPage> {
                                                 BorderRadius.circular(8),
                                           ),
                                         ),
-                                      ),
-                                    ),
-                                  ],
-                                  if (isFinal) ...[
-                                    const SizedBox(height: 10),
-                                    Container(
-                                      width: double.infinity,
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 12, vertical: 10),
-                                      decoration: BoxDecoration(
-                                        color: Colors.grey.shade200,
-                                        borderRadius: BorderRadius.circular(8),
-                                      ),
-                                      child: Row(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.center,
-                                        children: [
-                                          Icon(Icons.lock_outline,
-                                              size: 16,
-                                              color: Colors.grey.shade600),
-                                          const SizedBox(width: 8),
-                                          Text(
-                                            'Pesanan sudah selesai',
-                                            style: TextStyle(
-                                              color: Colors.grey.shade700,
-                                              fontWeight: FontWeight.w700,
-                                            ),
-                                          ),
-                                        ],
                                       ),
                                     ),
                                   ],

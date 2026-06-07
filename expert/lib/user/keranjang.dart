@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:uuid/uuid.dart';
 import '../data/database_helper.dart';
 import '../data/firestore_database_service.dart';
 import '../data/models.dart';
 import '../data/order_file_upload_service.dart';
+import '../data/time_utils.dart';
 
 class KeranjangScreen extends StatefulWidget {
   const KeranjangScreen({super.key});
@@ -103,10 +103,8 @@ class _KeranjangScreenState extends State<KeranjangScreen> {
         throw StateError('Sesi akun tidak valid. Silakan login ulang.');
       }
 
-      const uuid = Uuid();
-      final orderCode =
-          uuid.v4().replaceAll('-', '').substring(0, 8).toUpperCase();
-      final orderId = '#ORD-$orderCode';
+      final orderId = AppDateTime.generateOrderId();
+      final createdAt = AppDateTime.nowWibIsoString();
       final order = OrderModel(
         orderId: orderId,
         userId: SessionManager.currentUserId!,
@@ -115,7 +113,10 @@ class _KeranjangScreenState extends State<KeranjangScreen> {
         branchName: branchName,
         status: 'Pending',
         totalPrice: _totalHarga,
-        createdAt: DateTime.now().toIso8601String(),
+        createdAt: createdAt,
+        statusHistory: [
+          OrderStatusHistoryModel(status: 'Pending', changedAt: createdAt),
+        ],
       );
 
       final orderItems = <OrderItemModel>[];

@@ -255,7 +255,7 @@ class _BranchDetailScreenState extends State<BranchDetailScreen> {
                             _Chip(
                               label: branch.isOpen
                                   ? 'Buka - ${branch.openHours}'
-                                  : 'Tutup',
+                                  : 'Tutup - ${branch.openHours}',
                               color: branch.isOpen
                                   ? const Color(0xFFDCFCE7)
                                   : const Color(0xFFFFE4EE),

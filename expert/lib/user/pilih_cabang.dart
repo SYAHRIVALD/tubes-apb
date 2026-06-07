@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:uuid/uuid.dart';
 import '../data/database_helper.dart';
 import '../data/firestore_database_service.dart';
 import '../data/models.dart';
 import '../data/order_file_upload_service.dart';
+import '../data/time_utils.dart';
 
 class PilihCabangScreen extends StatefulWidget {
   final List<CartItemModel> cartItems;
@@ -65,11 +65,8 @@ class _PilihCabangScreenState extends State<PilihCabangScreen> {
       final selectedBranch =
           _branches.firstWhere((b) => b.id == _selectedBranchId);
 
-      // Generate random order ID
-      const uuid = Uuid();
-      final orderCode =
-          uuid.v4().replaceAll('-', '').substring(0, 8).toUpperCase();
-      final orderId = '#ORD-$orderCode';
+      final orderId = AppDateTime.generateOrderId();
+      final createdAt = AppDateTime.nowWibIsoString();
 
       // Create order
       final order = OrderModel(
@@ -80,7 +77,10 @@ class _PilihCabangScreenState extends State<PilihCabangScreen> {
         branchName: selectedBranch.name,
         status: 'Pending',
         totalPrice: widget.totalHarga,
-        createdAt: DateTime.now().toIso8601String(),
+        createdAt: createdAt,
+        statusHistory: [
+          OrderStatusHistoryModel(status: 'Pending', changedAt: createdAt),
+        ],
       );
 
       final orderItems = <OrderItemModel>[];
@@ -204,8 +204,8 @@ class _PilihCabangScreenState extends State<PilihCabangScreen> {
                                     ),
                                     child: Text(
                                       branch.isOpen
-                                          ? 'Buka · ${branch.openHours}'
-                                          : 'Tutup',
+                                          ? 'Buka - ${branch.openHours}'
+                                          : 'Tutup - ${branch.openHours}',
                                       style: TextStyle(
                                           fontSize: 10,
                                           fontWeight: FontWeight.bold,
